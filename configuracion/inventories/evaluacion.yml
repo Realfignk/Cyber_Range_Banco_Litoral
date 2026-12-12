@@ -1,0 +1,21 @@
+---
+all:
+  vars:
+    banco_dominio_ad: evaluacion.bancolitoral.lab
+    banco_redes:
+      evaluacion:
+        red_libvirt: banco-litoral-evaluacion
+        puente: virbr-bl-eval
+        subred: 192.168.154.0/24
+  children:
+    banksec_hosts:
+      hosts:
+        bsr-eval01: {}
+    linux:
+      hosts:
+        bsr-eval01:
+          ansible_host: 192.168.154.10
+          segmento: evaluacion
+          mac_libvirt: "52:54:00:15:40:10"
+          memoria_mib: 1536
+          cpu: 2

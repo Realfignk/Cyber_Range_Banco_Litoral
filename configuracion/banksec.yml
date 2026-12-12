@@ -1,0 +1,302 @@
+---
+- name: Desplegar la base de BankSec y MariaDB en el piloto KVM
+  hosts: banksec_hosts
+  gather_facts: true
+  become: true
+  vars:
+    banksec_portal: false
+    lote_banksec: "{{ playbook_dir }}/../artefactos/{{ 'banksec-portal' if banksec_portal | bool else 'banksec' }}"
+    tls_banksec: "{{ playbook_dir }}/../artefactos/{{ 'evaluacion-tls' if inventory_hostname == 'bsr-eval01' else 'banksec-tls' }}"
+    destino_banksec: /opt/banco-litoral/banksec
+    proyecto_banksec: "{{ 'banco-litoral-evaluacion' if inventory_hostname == 'bsr-eval01' else 'banco-litoral-banksec' }}"
+    archivos_compose_banksec: "{{ ['compose.yaml', 'compose.portal.yaml'] if banksec_portal | bool else ['compose.yaml'] }}"
+    entornos_banksec: "{{ ['.env', '.env.portal'] if banksec_portal | bool else ['.env'] }}"
+    orden_compose_banksec: >-
+      docker compose -p {{ proyecto_banksec }} -f compose.yaml
+      {% if banksec_portal | bool %}-f compose.portal.yaml --env-file .env --env-file .env.portal{% endif %}
+    salud_app_banksec: "{{ {'service': 'bsr-linux01' if banksec_portal | bool else 'banksec', 'status': 'ok'} }}"
+    salud_db_banksec: "{{ {'database': 'ok'} if banksec_portal | bool else {'database': 'ok', 'result': 1} }}"
+    salud_db_https_banksec: "{{ 404 if banksec_portal | bool else 200 }}"
+    imagenes_banksec: "{{ lookup('ansible.builtin.file', lote_banksec + '/imagenes.json') | from_json }}"
+  pre_tasks:
+    - name: Confirmar la identidad y ausencia de salidas del piloto
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Debian'
+          - ansible_facts.distribution_major_version == '13'
+          - ansible_facts.architecture == 'x86_64'
+          - ansible_facts.hostname == inventory_hostname
+          - ansible_host in ansible_facts.all_ipv4_addresses
+          - (ansible_facts.default_ipv4 | default({}) | length) == 0
+          - (ansible_facts.default_ipv6 | default({}) | length) == 0
+
+    - name: Cotejar las sumas en el controlador
+      ansible.builtin.command: sha256sum --strict -c SHA256SUMS
+      args:
+        chdir: "{{ lote_banksec }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+    - name: Validar el certificado del clon desde el controlador
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - verify
+          - -purpose
+          - sslserver
+          - -CAfile
+          - "{{ tls_banksec }}/ca.crt"
+          - -verify_ip
+          - "{{ ansible_host }}"
+          - "{{ tls_banksec }}/server.crt"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+  tasks:
+    - name: Crear el directorio del proyecto
+      ansible.builtin.file:
+        path: "{{ destino_banksec }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0750'
+
+    - name: Crear directorios compartidos con los proxies
+      ansible.builtin.file:
+        path: "{{ destino_banksec }}/{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop: [nginx, https, proxy, tls]
+
+    - name: Copiar la configuración del proxy interno
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../contenedores/banksec/nginx.conf"
+        dest: "{{ destino_banksec }}/nginx/default.conf"
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Recargar proxy interno
+
+    - name: Configurar el proxy HTTPS en la IP del inventario
+      ansible.builtin.template:
+        src: banksec-https.conf.j2
+        dest: "{{ destino_banksec }}/https/default.conf"
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Recargar proxy HTTPS
+
+    - name: Copiar el par TLS del servidor
+      ansible.builtin.copy:
+        src: "{{ tls_banksec }}/{{ item.archivo }}"
+        dest: "{{ destino_banksec }}/tls/{{ item.archivo }}"
+        owner: root
+        group: root
+        mode: "{{ item.modo }}"
+      loop:
+        - {archivo: server.crt, modo: '0644'}
+        - {archivo: server.key, modo: '0600'}
+      no_log: true
+      notify: Recargar proxy HTTPS
+
+    - name: Copiar el lote y la definición reproducible
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ destino_banksec }}/"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - "{{ lote_banksec }}/imagenes.tar"
+        - "{{ lote_banksec }}/imagenes.json"
+        - "{{ lote_banksec }}/SHA256SUMS"
+        - "{{ playbook_dir }}/../contenedores/banksec/compose.yaml"
+        - "{{ playbook_dir }}/../contenedores/banksec/init.sql"
+
+    - name: Copiar el esquema y la configuración del portal completo
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ destino_banksec }}/"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - "{{ lote_banksec }}/init-portal.sql"
+        - "{{ playbook_dir }}/../contenedores/banksec/compose.portal.yaml"
+        - "{{ playbook_dir }}/../contenedores/banksec/init-auditor.sh"
+      when: banksec_portal | bool
+
+    - name: Cotejar las sumas en la Debian
+      ansible.builtin.command: sha256sum --strict -c SHA256SUMS
+      args:
+        chdir: "{{ destino_banksec }}"
+      changed_when: false
+
+    - name: Inspeccionar las imágenes que ya están cargadas
+      ansible.builtin.command: "docker image inspect {{ item.key }}"
+      loop: "{{ imagenes_banksec | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      register: imagenes_locales
+      changed_when: false
+      failed_when: imagenes_locales.rc != 0 and 'No such image' not in imagenes_locales.stderr
+
+    - name: Comprobar si se necesita actualizar el lote local de imágenes
+      ansible.builtin.set_fact:
+        banksec_cargar_imagenes: true
+      loop: "{{ imagenes_locales.results }}"
+      loop_control:
+        label: "{{ item.item.key }}"
+      when: item.rc != 0 or (item.stdout | from_json | first).Id != item.item.value
+
+    - name: Cargar las imágenes sin consultar un registro
+      ansible.builtin.command: "docker load --input {{ destino_banksec }}/imagenes.tar"
+      when: banksec_cargar_imagenes | default(false)
+
+    - name: Comprobar si el clon ya tiene credenciales de MariaDB
+      ansible.builtin.stat:
+        path: "{{ destino_banksec }}/.env"
+        get_checksum: false
+      register: entorno_banksec
+
+    - name: Proteger el volumen si faltan sus credenciales
+      when: not entorno_banksec.stat.exists
+      block:
+        - name: Consultar si ya existe un volumen de datos
+          ansible.builtin.command: >-
+            docker volume ls --filter 'name=^{{ proyecto_banksec }}_mariadb_(data|portal)$'
+            --format {% raw %}{{.Name}}{% endraw %}
+          register: volumen_banksec
+          changed_when: false
+
+        - name: Confirmar que se trata de una inicialización nueva
+          ansible.builtin.assert:
+            that: volumen_banksec.stdout | trim == ''
+            fail_msg: Falta .env y ya existe el volumen MariaDB. Recupera las credenciales de ese volumen.
+
+        - name: Generar credenciales exclusivas del clon
+          ansible.builtin.copy:
+            dest: "{{ destino_banksec }}/.env"
+            mode: '0600'
+            owner: root
+            group: root
+            force: false
+            content: |
+              BANKSEC_DB_PASSWORD={{ lookup('ansible.builtin.password', '/dev/null length=40 chars=ascii_letters,digits') }}
+              BANKSEC_DB_ROOT_PASSWORD={{ lookup('ansible.builtin.password', '/dev/null length=40 chars=ascii_letters,digits') }}
+          no_log: true
+
+    - name: Restringir el acceso al archivo de credenciales
+      ansible.builtin.file:
+        path: "{{ destino_banksec }}/.env"
+        state: file
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Preparar las credenciales específicas del portal
+      when: banksec_portal | bool
+      block:
+        - name: Consultar el archivo de credenciales del portal
+          ansible.builtin.stat:
+            path: "{{ destino_banksec }}/.env.portal"
+            get_checksum: false
+          register: entorno_portal
+
+        - name: Consultar el volumen del portal si faltan sus credenciales
+          ansible.builtin.command: "docker volume ls --filter name=^{{ proyecto_banksec }}_mariadb_portal$ --format {% raw %}{{.Name}}{% endraw %}"
+          register: volumen_portal
+          changed_when: false
+          when: not entorno_portal.stat.exists
+
+        - name: Preservar las credenciales de un volumen existente
+          ansible.builtin.assert:
+            that: volumen_portal.stdout | trim == ''
+            fail_msg: Falta .env.portal y ya existe el volumen del portal. Recupera las credenciales de ese volumen.
+          when: not entorno_portal.stat.exists
+
+        - name: Generar la clave de sesión y contraseña del lector de auditoría
+          ansible.builtin.copy:
+            dest: "{{ destino_banksec }}/.env.portal"
+            mode: '0600'
+            owner: root
+            group: root
+            force: false
+            content: |
+              BANKSEC_AUDIT_DB_PASSWORD={{ lookup('ansible.builtin.password', '/dev/null length=40 chars=ascii_letters,digits') }}
+              BANKSEC_FLASK_SECRET_KEY={{ lookup('ansible.builtin.password', '/dev/null length=64 chars=ascii_letters,digits') }}
+          no_log: true
+          when: not entorno_portal.stat.exists
+
+    - name: Arrancar BankSec sin construir ni descargar imágenes en la Debian
+      community.docker.docker_compose_v2:
+        project_src: "{{ destino_banksec }}"
+        project_name: "{{ proyecto_banksec }}"
+        files: "{{ archivos_compose_banksec }}"
+        env_files: "{{ entornos_banksec }}"
+        pull: never
+        build: never
+        state: present
+        wait: true
+        wait_timeout: 120
+
+    - name: Aplicar cambios de configuración antes de verificar
+      ansible.builtin.meta: flush_handlers
+
+    - name: Comprobar HTTP y SQL desde el proxy interno
+      ansible.builtin.command: >-
+        {{ orden_compose_banksec }} exec -T nginx
+        wget -q -T 5 -O - http://127.0.0.1{{ item.ruta }}
+      args:
+        chdir: "{{ destino_banksec }}"
+      loop:
+        - ruta: /health
+          espera: "{{ salud_app_banksec }}"
+        - ruta: /health/db
+          espera: "{{ salud_db_banksec }}"
+      loop_control:
+        label: "{{ item.ruta }}"
+      register: respuesta_banksec
+      changed_when: false
+      until: respuesta_banksec.rc == 0 and (respuesta_banksec.stdout | from_json) == item.espera
+      retries: 10
+      delay: 2
+
+    - name: Comprobar ambos endpoints por HTTPS desde el anfitrión
+      ansible.builtin.uri:
+        url: "https://{{ ansible_host }}{{ item.ruta }}"
+        ca_path: "{{ tls_banksec }}/ca.crt"
+        use_proxy: false
+        status_code: "{{ item.codigo }}"
+      delegate_to: localhost
+      become: false
+      loop:
+        - ruta: /health
+          codigo: 200
+          espera: "{{ salud_app_banksec }}"
+        - ruta: /health/db
+          codigo: "{{ salud_db_https_banksec }}"
+          espera: "{{ salud_db_banksec }}"
+      loop_control:
+        label: "{{ item.ruta }}"
+      register: https_banksec
+      until: >-
+        https_banksec.status == (item.codigo | int) and
+        ((item.codigo | int) != 200 or (https_banksec.json | default({})) == item.espera)
+      retries: 10
+      delay: 2
+
+  handlers:
+    - name: Recargar proxy interno
+      ansible.builtin.command: "{{ orden_compose_banksec }} exec -T nginx nginx -s reload"
+      args:
+        chdir: "{{ destino_banksec }}"
+
+    - name: Recargar proxy HTTPS
+      ansible.builtin.command: "{{ orden_compose_banksec }} exec -T https nginx -s reload"
+      args:
+        chdir: "{{ destino_banksec }}"

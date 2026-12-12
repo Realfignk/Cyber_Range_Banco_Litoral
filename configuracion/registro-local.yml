@@ -1,0 +1,32 @@
+---
+- name: Preparar la simulación de registro local en BSR-UTILIDADES02
+  hosts: bsr-utilidades02
+  gather_facts: true
+  become: true
+  vars:
+    registro_directorio: "{{ playbook_dir }}/../artefactos/registro-local"
+    artefactos_requeridos:
+      - ruta: "{{ registro_directorio }}/simulador.c"
+        sha256: 6e3239f0b9b5374e0543d411fd01ab47583da485b2f3941dadf8999c315c3577
+      - ruta: "{{ registro_directorio }}/registro-senuelo.log"
+        sha256: 6fa4491d36c90c5a93078a8dd25ffe536f02df0981730cc7232fcccc68dda708
+  pre_tasks:
+    - ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
+    - ansible.builtin.import_tasks: tareas/validar_artefactos.yml
+  tasks:
+    - name: Preparar el directorio del material de prueba
+      ansible.builtin.file:
+        path: /opt/banco-litoral/registro-local
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Instalar el fuente y el señuelo de la revisión verificada
+      ansible.builtin.copy:
+        src: "{{ item.ruta }}"
+        dest: "/opt/banco-litoral/registro-local/{{ item.ruta | basename }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: "{{ artefactos_requeridos }}"

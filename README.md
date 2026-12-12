@@ -1,66 +1,305 @@
 # Banco Litoral como código
 
-Primera etapa de la entrega. Replica los seis nodos del inventario, la
-separación en dos segmentos y la memoria de referencia. Sigue la estructura
-de RAÍZ con aprovisionamiento, configuración y contenedores separados.
+Esta primera versión reúne la infraestructura base de Banco Litoral para
+KVM/libvirt, con Vagrant, Ansible y Docker Compose. El inventario define seis
+nodos en dos segmentos privados.
+
+## Estado de la entrega
+
+- **Verificado en KVM.** BSR-LINUX01 con el portal BankSec y MariaDB,
+  BSR-WINDOWS01 con Active Directory y DNS, y reconstrucción de una instancia
+  independiente del portal con disco y volumen propios.
+- **Pendiente en KVM.** Despliegue y comprobación de Zabbix y OSINT en
+  BSR-SECURITY01, integración de los nodos restantes y validación con la cámara
+  física.
+- Las guías detallan los lotes offline necesarios. Las cajas, imágenes,
+  credenciales y materiales de evaluación se conservan fuera del repositorio.
 
 | Capa | Archivo |
 |---|---|
 | Inventario compartido por Vagrant y Ansible | `configuracion/inventories/hosts.yml` |
-| Creación de VMs VMware | `Vagrantfile` |
+| Creación de la Debian piloto en KVM | `Vagrantfile` |
 | Base Debian y comprobación de WinRM | `configuracion/site.yml` |
+| Instalación offline de Docker y comprobación HTTP del piloto | `configuracion/piloto-docker.yml` |
+| Despliegue base de BankSec y MariaDB | `configuracion/banksec.yml` |
+| Active Directory y DNS del clon | `configuracion/ad-dns.yml` |
 | Validación previa de redes privadas | `aprovisionamiento/validar_redes.py` |
 | Piloto Docker con respuesta fija en `/health` | `contenedores/piloto/compose.yaml` |
+| Publicación de materiales ficticios en Security01 | `configuracion/osint.yml` |
+| Retransmisión HLS en Camera01 | `configuracion/camara.yml` |
+| Preparación del simulador de registro local | `configuracion/registro-local.yml` |
 
 ## Redes del clon
 
 | Segmento | Referencia actual | Clon propuesto |
 |---|---|---|
-| Operación | vmnet8, 192.168.20.0/24 | vmnet16, 192.168.152.0/24 |
-| Utilidades | vmnet9, 192.168.151.0/24 | vmnet17, 192.168.153.0/24 |
+| Operación | vmnet8, 192.168.20.0/24 | `banco-litoral-operacion`, 192.168.152.0/24 |
+| Utilidades | vmnet9, 192.168.151.0/24 | `banco-litoral-utilidades`, 192.168.153.0/24 |
 
 Los números finales de cada IP se conservan. El clon usa subredes distintas
 para evitar colisiones con los originales. El inventario es el lugar para
 ajustar los valores si el anfitrión receptor usa esas subredes.
-Los seis nodos suman 9 GiB de RAM asignada. El piloto arranca uno por defecto.
+Los seis nodos proyectados suman 9 GiB de RAM. El piloto usa 1,5 GiB y 2 vCPU.
 
-Prepara ambos vmnet como redes solo-anfitrión, sin NAT. Antes de aprovisionar,
-comprueba en la primera VM que el proveedor dejó un único adaptador, que no
-hay rutas por defecto IPv4 ni IPv6 y que la VM alcanza solo los destinos
-autorizados del laboratorio. La validación de archivos no sustituye esa
-comprobación. La cámara física requiere su propio ensayo y conexión local.
+`make redes-xml` genera ambas definiciones desde el inventario. Cada red
+tiene un puente distinto con la primera IP de su subred para administración
+desde el anfitrión y carece de reenvío, NAT, DNS y DHCP de libvirt. Vagrant
+deshabilita su adaptador adicional de administración. La Debian piloto se
+conecta únicamente a Operación. Utilidades queda preparada para una fase
+posterior.
+
+## Caja local Debian 13
+
+Descargar `debian-13-genericcloud-amd64.qcow2` y `SHA512SUMS` del
+[directorio oficial de imágenes de Debian](https://cloud.debian.org/images/cloud/trixie/latest/)
+en `artefactos/cajas/`. Con `python3-yaml`, `qemu-img`, `genisoimage` y
+`ssh-keygen` disponibles en el anfitrión Debian 13, ejecutar desde el
+repositorio:
+
+```sh
+mkdir -p artefactos/paquetes-qemu
+(cd artefactos/paquetes-qemu && apt-get download qemu-guest-agent)
+sha256_agente=$(apt-cache show --no-all-versions qemu-guest-agent | awk '/^SHA256:/ {print $2; exit}')
+python3 aprovisionamiento/preparar_caja_debian.py \
+  artefactos/cajas/debian-13-genericcloud-amd64.qcow2 artefactos/cajas/SHA512SUMS \
+  --paquete-agente artefactos/paquetes-qemu/qemu-guest-agent_*.deb \
+  --sha256-agente "$sha256_agente"
+vagrant box add --name banco-litoral/debian13 --provider libvirt \
+  artefactos/cajas/debian13-libvirt-amd64.box
+VAGRANT_DEFAULT_PROVIDER=libvirt vagrant validate
+```
+
+El script verifica los hashes de la imagen y del paquete. Prepara una caja
+de 12 GiB virtuales y la ISO `piloto-cidata-agente.iso`. En el primer
+arranque, cloud-init configura la IP, habilita la clave SSH pública del
+usuario `debian` e instala e inicia `qemu-guest-agent` desde la ISO.
+Vagrant consulta la IP fija por el canal virtio y usa esa dirección para
+comprobar SSH. La clave privada, la caja y la ISO permanecen en
+`artefactos/`, excluido de Git. Para usar una caja ya registrada, añadir
+`--solo-iso` al comando de preparación.
+
+`aprovisionamiento/Dockerfile.vagrant` instala Vagrant y `vagrant-libvirt`
+en un contenedor para la validación estática. Se puede ejecutar con la red
+deshabilitada, el repositorio montado en solo lectura y un directorio local
+escribible para `VAGRANT_HOME`. La caja registrada se guarda en ese
+directorio. El contenedor de validación puede operar sin acceso a KVM ni al
+socket de libvirt.
 
 ## Primer arranque, cuando se autorice
 
-1. Tener instalado Vagrant, el proveedor `vmware_desktop` y VMware Utility.
-   Registrar cajas locales limpias `banco-litoral/debian13` y
-   `banco-litoral/windows2025` para ese proveedor. Elegir medios de Windows
-   autorizados. Preparar SSH con claves propias en Debian y WinRM HTTPS con
-   certificado válido para la IP de inventario en Windows.
-2. Ejecutar `make validar` y `vagrant validate` para comprobar los archivos.
-   `make redes` revisa la configuración VMware en Linux.
-3. Ejecutar `make up NODO=bsr-linux01` para arrancar una sola Debian de
-   referencia. Vagrant administra el ciclo de vida. En este primer piloto,
-   asignar la IPv4 del inventario en la consola de VMware sin puerta de enlace.
-4. Verificar el aislamiento y la huella SSH de la VM. Ejecutar Ansible con
-   el inventario del clon, el usuario y la llave propios de la caja, y el
+1. Tener instalado Vagrant, el complemento `vagrant-libvirt` y acceso a
+   `qemu:///system`. Registrar la caja local en el `VAGRANT_HOME` que usará
+   el anfitrión y confirmar que QEMU puede leer la ISO de cloud-init.
+2. Ejecutar `make validar`, `vagrant validate` y `make redes-xml`.
+   En el primer ensayo, comprobar que los nombres de las redes se pueden
+   dedicar a este proyecto y definirlas con
+   `virsh --connect qemu:///system net-define artefactos/redes/operacion.xml`
+   y la misma orden para `utilidades.xml`. Iniciar ambas con `virsh`
+   `net-start` en esa misma conexión. `make redes` coteja las redes activas.
+3. Ejecutar `make up` para arrancar `bsr-linux01`. En el primer arranque,
+   cloud-init debe asignar `192.168.152.10/24` sin puerta de enlace.
+   `BANCO_PILOTO_ISO` permite indicar otra ubicación para la ISO.
+4. Verificar un solo adaptador, ausencia de rutas por defecto IPv4 e IPv6,
+   aislamiento de Utilidades y la red personal, y huella SSH de la VM.
+   Ejecutar Ansible con
+   el inventario del clon, el usuario `debian`, la clave `piloto_ed25519` y el
    límite `--limit bsr-linux01`. Para Windows, proporcionar las credenciales
    por Ansible Vault en un archivo local excluido de Git.
-5. Si Docker y la imagen local `nginx:stable-alpine` están disponibles, ejecutar
-   `docker compose up -d` desde `contenedores/piloto/` en la VM de prueba.
-   `curl -fsS http://127.0.0.1:18080/health` comprueba la respuesta fija.
+5. Preparar el lote offline y aplicar `configuracion/piloto-docker.yml`
+   únicamente a `bsr-linux01`. El playbook instala Docker y Compose,
+   importa Nginx y comprueba `/health` desde la Debian.
+
+### Resultado del piloto en KVM
+
+El 12 de diciembre de 2026 arrancó `bsr-linux01` con Debian 13.8. Cloud-init
+terminó con `DataSourceNoCloud`, configuró `192.168.152.10/24` y permitió
+iniciar sesión por SSH como `debian`. Libvirt mostró un solo adaptador en
+Operación. La VM carecía de rutas por defecto IPv4 e IPv6 y no tenía ruta
+hacia Utilidades, vmnet8 ni la red personal. El registro local está en
+`artefactos/evidencias/primer-arranque-bsr-linux01.log`.
+
+En el ensayo inicial, `vagrant-libvirt` 0.12.2 buscaba una concesión DHCP
+aunque cloud-init ya había configurado la IP fija. El piloto se recreó con
+el agente de QEMU y el comunicador SSH configurados. El registro del
+rearranque de Vagrant está en
+`artefactos/evidencias/vagrant-agente-rearranque.log`.
+
+### Lote offline de Docker para el piloto
+
+En el anfitrión Debian 13, guardar el estado de paquetes del piloto en
+`artefactos/docker-piloto/dpkg-status` con una lectura por SSH de
+`/var/lib/dpkg/status`. APT usa ese inventario para resolver las dependencias
+que faltan en la Debian. Desde la raíz del repositorio y con Docker en el
+anfitrión, preparar el lote:
+
+```sh
+lote="$PWD/artefactos/docker-piloto"
+mkdir -p "$lote/debs/partial"
+apt-get --download-only --no-install-recommends \
+  -o Debug::NoLocking=1 -o "Dir::State::status=$lote/dpkg-status" \
+  -o "Dir::Cache::archives=$lote/debs" install docker.io docker-cli docker-compose
+docker pull --platform linux/amd64 nginx:stable-alpine
+docker save --output "$lote/nginx.tar" nginx:stable-alpine
+config_imagen=$(tar -xOf "$lote/nginx.tar" manifest.json | \
+  python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["Config"])')
+tar -xOf "$lote/nginx.tar" "$config_imagen" | sha256sum | \
+  awk '{print "sha256:" $1}' > "$lote/nginx.id"
+(cd "$lote" && sha256sum debs/*.deb nginx.tar nginx.id > SHA256SUMS)
+```
+
+Una vez verificada la huella SSH del piloto, ejecutar ambos playbooks desde
+el controlador. El segundo coteja el manifiesto en el anfitrión y en la VM
+antes de instalar paquetes o cargar la imagen.
+
+```sh
+for playbook in site piloto-docker; do
+  ansible-playbook -i configuracion/inventories/hosts.yml \
+    "configuracion/$playbook.yml" --limit bsr-linux01 -u debian \
+    --private-key artefactos/cajas/piloto_ed25519 || break
+done
+```
+
+El playbook consulta `http://127.0.0.1/health` dentro del contenedor de
+Nginx. El piloto usa una red Docker interna sin puertos publicados y con
+el reenvío IP desactivado. La segunda pasada de los playbooks debe
+informar `changed=0`.
+
+En el ensayo del 12 de diciembre de 2026, ambos playbooks terminaron con
+`changed=0` y `failed=0` en la repetición. Nginx devolvió HTTP 200.
+Los registros quedaron en `artefactos/evidencias/aprovisionamiento-piloto-repeticion.log`
+y `artefactos/evidencias/verificacion-aprovisionamiento-piloto.log`.
+
+### BankSec base y MariaDB sin Internet en el clon
+
+La base de BankSec sigue el servicio Flask mínimo de la guía original y
+usa un esquema MariaDB nuevo. La portada y los endpoints de salud están
+disponibles por HTTPS en la IP privada de Operación. Los módulos del portal
+completo requieren una copia limpia del código y sus migraciones o esquema.
+
+Preparar las dependencias en el anfitrión desde la raíz del repositorio:
+
+```sh
+mkdir -p artefactos/banksec/wheels
+for imagen in python:3.13-slim mariadb:11.8 nginx:stable-alpine; do
+  docker pull --platform linux/amd64 "$imagen" || break
+done
+docker run --rm --pull=never --user "$(id -u):$(id -g)" \
+  --mount "type=bind,src=$PWD/contenedores/banksec/requirements.txt,dst=/requirements.txt,readonly" \
+  --mount "type=bind,src=$PWD/artefactos/banksec/wheels,dst=/wheels" \
+  python:3.13-slim python -m pip download --only-binary=:all: --dest /wheels -r /requirements.txt
+make lote-banksec
+```
+
+`make lote-banksec` usa las imágenes y los paquetes descargados. La
+compilación desactiva la red para la instalación de dependencias. Guardar
+el tar y su manifiesto para repetir el despliegue con las mismas imágenes.
+Ansible compara las sumas antes de importar en la Debian y Compose arranca
+con `pull: never`. El proxy interno y la aplicación comparten una red interna.
+MariaDB se conecta únicamente a la red interna de backend junto a la app.
+El proxy TLS escucha en `192.168.152.10:443` y conecta con el proxy
+interno mediante un socket Unix. La dirección se toma del inventario.
+
+```sh
+python3 aprovisionamiento/preparar_tls_banksec.py
+make redes && ansible-playbook -i configuracion/inventories/hosts.yml \
+  configuracion/banksec.yml --limit bsr-linux01 -u debian \
+  --private-key artefactos/cajas/piloto_ed25519
+```
+
+El despliegue inicial genera credenciales en `/opt/banco-litoral/banksec/.env`
+con permisos `0600`. Conservar ese archivo junto al volumen de MariaDB
+para restaurar el clon. La clave de la CA queda en `artefactos/banksec-tls/`
+en el anfitrión. El certificado público `ca.crt` sirve para validar HTTPS.
+El playbook verifica `/health` y `/health/db` a través de Nginx desde el
+anfitrión. El segundo endpoint usa la cuenta de la app para ejecutar
+`SELECT 1` en MariaDB.
+
+En el ensayo del 12 de diciembre de 2026, ambos endpoints devolvieron
+HTTP 200. Una comprobación independiente leyó el esquema inicial de
+`banklitoral` con la cuenta `banksec` y confirmó MariaDB 11.8.10. La segunda
+pasada del playbook terminó con `changed=0` y `failed=0`. Los registros
+locales son `artefactos/evidencias/banksec-base-verificacion.log` y
+`artefactos/evidencias/banksec-base-repeticion.log`.
+
+El ensayo de HTTPS de la aplicación mínima verificó ambos endpoints con
+la CA del clon desde el anfitrión. Los puertos TCP 80 y 3306 resultaron
+inaccesibles. El registro está en
+`artefactos/evidencias/banksec-https-verificacion.log`.
+
+### Portal completo a partir del comprimido revisado
+
+`preparar_portal_banksec.py` comprueba el SHA-256 del archivo revisado
+antes de extraerlo. Emplea las copias anteriores de `app.py`, `auth.py` y
+`clients.py`, conserva la política de caché más estricta del cambio de
+contraseña y excluye los diagnósticos introducidos en la revisión de
+evaluación. La preparación usa el esquema inicial y las dos migraciones,
+conservando el archivo original fuera del repositorio.
+
+```sh
+lote="$PWD/artefactos/banksec-portal"
+mkdir -p "$lote/wheels"
+python3 aprovisionamiento/preparar_portal_banksec.py /ruta/codigo_actual_banksec.tar.gz "$lote/fuente"
+docker run --rm --pull=never --user "$(id -u):$(id -g)" \
+  --mount "type=bind,src=$PWD/contenedores/banksec/requirements-portal.txt,dst=/requirements.txt,readonly" \
+  --mount "type=bind,src=$lote/wheels,dst=/wheels" \
+  python:3.13-slim python -m pip download --only-binary=:all: --dest /wheels -r /requirements.txt
+make lote-portal-banksec
+make redes && ansible-playbook -i configuracion/inventories/hosts.yml \
+  configuracion/banksec.yml --limit bsr-linux01 -e banksec_portal=true \
+  -u debian --private-key artefactos/cajas/piloto_ed25519
+```
+
+El portal usa el volumen `banco-litoral-banksec_mariadb_portal`, además
+de la configuración privada `.env.portal` en la Debian. El volumen de
+la aplicación mínima se conserva para recuperar ese despliegue. Usar
+`-e banksec_portal=true` al reaplicar el perfil completo. En este perfil
+`/health/db` se verifica por la red Docker interna y devuelve `404` desde
+el proxy HTTPS, conforme al control de la aplicación.
+
+Desde el anfitrión, comprobar el inicio de sesión con una cuenta de prueba:
+
+```sh
+python3 aprovisionamiento/verificar_login_banksec.py https://192.168.152.10 \
+  --ca artefactos/banksec-tls/ca.crt --rol cliente
+```
+
+El ensayo del 12 de diciembre de 2026 pasó 213 pruebas unitarias en un
+contenedor sin red. Se comprobó el inicio de sesión por HTTPS con el
+cliente ficticio `portal.prueba`, el acceso a su panel y el evento de
+auditoría mediante la conexión de lectura. El registro está en
+`artefactos/evidencias/banksec-portal-login.log`. La segunda pasada del
+playbook quedó en `changed=0` y `failed=0`.
+
+### Instancia KVM separada
+
+El perfil `evaluacion` define `bsr-eval01`, con `192.168.154.10/24`,
+2 vCPU y 1,5 GiB de RAM. Su red `banco-litoral-evaluacion` usa el puente
+`virbr-bl-eval`, con `192.168.154.1` para administración desde el anfitrión.
+La red carece de DHCP, DNS de libvirt y reenvío. El perfil reutiliza la caja
+Debian y los lotes offline revisados. Cloud-init y HTTPS usan credenciales
+y certificados propios en `artefactos/cajas-evaluacion/` y
+`artefactos/evaluacion-tls/`.
+
+La [guía de reconstrucción para el docente](docs/reconstruccion-kvm-docente.md)
+recoge los artefactos offline, el arranque y el procedimiento de sustitución
+con otro disco. El portal revisado usa el proyecto `banco-litoral-evaluacion`
+y el volumen `banco-litoral-evaluacion_mariadb_portal` de cada VM.
+
+Este perfil usa la revisión del portal comprobada con las pruebas de
+autenticación y control de acceso. El comprimido con el código original
+se conserva fuera del flujo de aprovisionamiento.
 
 ## Plan de automatización
 
 | Etapa | Qué se incorporará | Cómo se acepta |
 |---|---|---|
-| 1. Cajas y redes | Cajas limpias Debian 13 y Windows Server 2025 para VMware. Vagrant administra las seis VMs y asigna los segmentos. | Arrancar primero una Debian. Confirmar el adaptador, el aislamiento y el acceso por SSH. Añadir Windows y validar WinRM HTTPS. |
+| 1. Cajas y redes | Cajas limpias Debian 13 y Windows Server 2025 para libvirt. Vagrant define primero una Debian y después se integran los demás nodos. | Confirmar el adaptador, el aislamiento y el acceso por SSH. Añadir Windows y validar WinRM HTTPS. |
 | 2. Identidad y datos | Ansible configura AD y DNS en Windows, cuentas ficticias, identidad de los nodos y certificados de laboratorio. | Consultar DNS desde Linux y comprobar una sesión de prueba autorizada. |
-| 3. Servicios base | Ansible prepara Docker y Compose. BankSec se construye desde el Dockerfile de la línea base aprobada, y MariaDB parte de datos ficticios. Añadir Zabbix y publicar OSINT y el correo simulado. | Cotejar la revisión y ejecutar las pruebas de HTTPS, login, auditoría, métricas y OSINT. |
-| 4. Cámara y Utilidades | Generar la configuración de MediaMTX y obtener sus credenciales desde Vault. Configurar BL-15 con cliente en Utilidades01 y servidor systemd en Utilidades02, ambos con datos ficticios y en el segmento privado. | Verificar HLS y permisos en BankSec. Documentar la reproducción una vez conectada la cámara. Cotejar el intercambio de BL-15 en su segmento. |
+| 3. Servicios base | Ansible prepara Docker y Compose. El portal Banco Litoral se construye desde el Dockerfile de la línea base aprobada y MariaDB parte de datos ficticios. Añadir Zabbix y publicar OSINT y el correo simulado. | Cotejar la revisión y ejecutar las pruebas de HTTPS, login, auditoría, métricas y OSINT. |
+| 4. Cámara y Utilidades | Generar la configuración de MediaMTX y obtener sus credenciales desde Vault. Configurar el servicio de referencias con cliente en Utilidades01 y servidor systemd en Utilidades02, ambos con datos ficticios y en el segmento privado. | Verificar HLS y permisos en el portal. Documentar la reproducción una vez conectada la cámara. Cotejar el intercambio de referencias en su segmento. |
 | 5. Entrega reproducible | Publicar el código y un manifiesto versionado. Preparar cajas, imágenes base, paquetes y colecciones de Ansible para una instalación sin Internet en las VMs. | Desde un clon nuevo, levantar, verificar, repetir Ansible y retirar solo las instancias de prueba. Validar cada hipervisor antes de ofrecerlo al docente. |
 
-El `make up` actual arranca el piloto de VMware. La integración automática
+El `make up` actual está limitado al piloto de KVM. La integración automática
 de Vagrant, Ansible y Compose, y la retirada controlada quedan por implementar.
 
 BL-12 se documenta como un ensayo Python bajo demanda que se consulta por
@@ -72,3 +311,74 @@ la restauración de los casos intencionales.
 Git contiene código, plantillas y parámetros de ejemplo. Las credenciales,
 cajas y artefactos se gestionan fuera del repositorio. Cada artefacto de
 entrega se identifica por versión, proveedor o arquitectura, y SHA-256.
+
+## Caja Windows y Active Directory
+
+La [guía de instalación y WinRM en KVM](docs/windows2025-kvm.md) recoge
+la preparación desde ISO, el control previo a la promoción y la captura
+privada de la caja.
+
+`configuracion/ad-dns.yml` está dirigido a `bsr-windows01`
+(`192.168.152.20`). Prepara el bosque `ad.bancolitoral.lab` con el nombre
+NetBIOS propuesto `BANCOLITORAL`. Crea los registros A de BankSec, Security01
+y Camera01 con las IP del inventario y comprueba las resoluciones A y el
+registro SRV LDAP en el DNS del clon. El controlador registra su propio
+nombre como parte de la promoción a AD.
+
+Antes de usar el playbook, preparar:
+
+- Una caja local `banco-litoral/windows2025` para `libvirt` a partir de
+  Windows Server 2025 autorizado. Preparar los controladores VirtIO de
+  disco y red antes de incorporarla al Vagrantfile. La caja debe iniciar como servidor
+  independiente, con los componentes de AD DS y DNS disponibles sin Internet.
+  La VM de prueba usa su IPv4 del inventario en el segmento de operación,
+  sin puerta de enlace por defecto.
+- Para reproducir la edición actual, seleccionar **Windows Server 2025
+  Standard con escritorio**. En el medio de evaluación en inglés que se
+  verificó en el anfitrión, corresponde al índice **2** de `install.wim`.
+  Comprobar el índice al usar otro medio y conservar el SHA-256 de la ISO
+  junto a los archivos locales en `artefactos/windows/`.
+- Un listener **WinRM HTTPS en TCP 5986**. El certificado debe incluir la
+  IPv4 de la VM en su SAN y la CA de laboratorio debe ser de confianza en
+  el controlador Ansible. Limitar la regla de firewall al controlador
+  y comprobar que se aplica también con el perfil de dominio. Comprobar
+  el acceso con NTLM sobre HTTPS antes y después de la promoción.
+- Un archivo privado cifrado con Ansible Vault con `ansible_user`,
+  `ansible_password` y `vault_ad_dsrm_password`. Usar credenciales propias
+  del clon y una contraseña DSRM distinta. Si el controlador necesita
+  cargar explícitamente la CA, definir `ansible_winrm_ca_trust_path` con
+  la ruta local al PEM público de la CA.
+- En el controlador, `pywinrm` y las colecciones fijadas en
+  `configuracion/requirements.yml`.
+
+La primera prueba es `ansible.windows.win_ping` desde el controlador hacia
+`bsr-windows01` usando el inventario y las credenciales del clon. La
+[guía de Windows en KVM](docs/windows2025-kvm.md#promover-el-clon-y-comprobar-dns)
+documenta el cambio de identidad de WinRM durante el reinicio y la
+verificación posterior del SRV desde BSR-LINUX01.
+
+## Nombres de la entrega
+
+`Banco Litoral` es el nombre visible del entorno y del portal.
+`banco-litoral` es el identificador para directorios y unidades nuevas.
+Los servicios se nombran por su función. El catálogo privado mantiene los
+códigos de la consigna. `BankSec` identifica la instalación anterior y sus
+registros históricos.
+
+## Materiales de Security01, Camera01 y Utilidades02
+
+Estos playbooks se aplican por separado al inventario del clon. Antes de
+usarlos, verifica que Ansible llega a la VM indicada y que el nodo carece
+de rutas por defecto IPv4 e IPv6.
+
+| Playbook | Archivos y requisitos | Resultado esperado |
+|---|---|---|
+| `configuracion/osint.yml` | Apache instalado con los paquetes offline. Depositar la ficha PDF, el correo EML, el índice y el bundle en `artefactos/osint/` con sus nombres originales. | Valida sus SHA-256, ajusta el DNS que muestra el índice y comprueba HTTP 200 para los cuatro archivos. |
+| `configuracion/camara.yml` | Binario Linux de MediaMTX 1.22.1 para la arquitectura de Camera01 en `artefactos/mediamtx/mediamtx`. Proporcionar `mediamtx_sha256` con la suma del binario validado. La variable opcional `vault_mediamtx_fuente` recibe la URL RTSP desde Ansible Vault. | Instala y habilita el servicio. HLS escucha en la IP de Camera01 y autoriza lectura desde Linux01. La reproducción se verifica con la cámara conectada y el proxy del portal configurado. |
+| `configuracion/registro-local.yml` | Guardar el `simulador.c` y `registro-senuelo.log` de la revisión verificada en `artefactos/registro-local/`. | Coteja los hashes y copia los dos archivos. La compilación, la ejecución y la prueba de detección son pasos manuales. |
+
+El directorio `artefactos/` se mantiene fuera de Git. El material OSINT y
+la simulación se obtienen del paquete privado de entrega. La URL de la
+cámara se guarda en un archivo Vault fuera del repositorio, por ejemplo
+`configuracion/vault.yml`. Puede omitirse para preparar MediaMTX antes de
+conectar el hardware.

@@ -1,0 +1,90 @@
+---
+- name: Preparar MediaMTX en BSR-CAMERA01
+  hosts: bsr-camera01
+  gather_facts: true
+  become: true
+  vars:
+    mediamtx_binario: "{{ playbook_dir }}/../artefactos/mediamtx/mediamtx"
+    mediamtx_fuente: "{{ vault_mediamtx_fuente | default('') }}"
+    artefactos_requeridos:
+      - ruta: "{{ mediamtx_binario }}"
+        sha256: "{{ mediamtx_sha256 | default('') }}"
+  pre_tasks:
+    - ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
+    - name: Confirmar que se ha fijado la revisión de MediaMTX
+      ansible.builtin.assert:
+        that:
+          - mediamtx_sha256 is defined
+          - (mediamtx_sha256 | default('')) is match('^[a-fA-F0-9]{64}$')
+        fail_msg: "Especifica mediamtx_sha256 y prepara el binario local de la revisión."
+    - name: Validar el protocolo de la fuente de vídeo
+      ansible.builtin.assert:
+        that: mediamtx_fuente == '' or mediamtx_fuente is match('^rtsps?://')
+      no_log: true
+    - ansible.builtin.import_tasks: tareas/validar_artefactos.yml
+  tasks:
+    - name: Crear el grupo del servicio
+      ansible.builtin.group:
+        name: mediamtx
+        system: true
+
+    - name: Crear la cuenta del servicio
+      ansible.builtin.user:
+        name: mediamtx
+        group: mediamtx
+        system: true
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Instalar el binario verificado
+      ansible.builtin.copy:
+        src: "{{ mediamtx_binario }}"
+        dest: /usr/local/bin/mediamtx
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Aplicar cambios de MediaMTX
+
+    - name: Preparar el directorio de configuración
+      ansible.builtin.file:
+        path: /usr/local/etc/mediamtx
+        state: directory
+        owner: root
+        group: mediamtx
+        mode: "0750"
+
+    - name: Generar la configuración y resguardar la fuente
+      ansible.builtin.template:
+        src: mediamtx.yml.j2
+        dest: /usr/local/etc/mediamtx/mediamtx.yml
+        owner: root
+        group: mediamtx
+        mode: "0640"
+      no_log: true
+      diff: false
+      notify: Aplicar cambios de MediaMTX
+
+    - name: Instalar la unidad de MediaMTX
+      ansible.builtin.copy:
+        src: banco-litoral-mediamtx.service
+        dest: /etc/systemd/system/banco-litoral-mediamtx.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Aplicar cambios de MediaMTX
+
+    - name: Aplicar los cambios antes de comprobar el servicio
+      ansible.builtin.meta: flush_handlers
+
+    - name: Habilitar MediaMTX
+      ansible.builtin.systemd_service:
+        name: banco-litoral-mediamtx.service
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Aplicar cambios de MediaMTX
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        name: banco-litoral-mediamtx.service
+        state: restarted

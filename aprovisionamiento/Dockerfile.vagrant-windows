@@ -1,0 +1,6 @@
+FROM banco-litoral-herramientas:vagrant-libvirt-trixie
+
+RUN gem install --no-document winrm -v 2.3.9 \
+    && gem install --no-document winrm-fs -v 1.3.5 \
+    && gem install --no-document winrm-elevated -v 1.2.3 \
+    && ruby -e 'require "winrm"; require "winrm-fs"; require "winrm-elevated"'

@@ -1,0 +1,92 @@
+---
+- name: Publicar material ficticio en BSR-SECURITY01
+  hosts: bsr-security01
+  gather_facts: true
+  become: true
+  vars:
+    osint_directorio: "{{ playbook_dir }}/../artefactos/osint"
+    osint_archivos:
+      - nombre: ficha-banco-litoral.pdf
+        sha256: bb0a6e3336ed71b0532494cc516508b651ee3d9d252e7c7190c5b58abbfb6343
+      - nombre: correo-interno-banco-litoral.eml
+        sha256: 5d791d666e189a4b2414833513855b343303ede28ebe5306f0e2051e5b5a52ee
+      - nombre: indice-osint.txt
+        sha256: abbe511223da0533a063e1dc73713a9043eb6693c470e8f38aae34959570389a
+      - nombre: repositorio-banco-litoral.bundle
+        sha256: b140ff2af4b81eb0d308788e62192badcfee76d8110fa131aaf2856e3ffd5946
+  pre_tasks:
+    - ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
+  tasks:
+    - name: Comprobar que Apache está disponible en la base
+      ansible.builtin.stat:
+        path: /usr/sbin/apache2
+      register: osint_apache
+
+    - name: Requerir Apache disponible sin Internet
+      ansible.builtin.assert:
+        that: osint_apache.stat.exists
+        fail_msg: "Prepara Apache desde los paquetes offline antes de publicar."
+
+    - name: Cotejar el material en el controlador
+      ansible.builtin.stat:
+        path: "{{ osint_directorio }}/{{ item.nombre }}"
+        checksum_algorithm: sha256
+        follow: false
+      loop: "{{ osint_archivos }}"
+      loop_control:
+        label: "{{ item.nombre }}"
+      delegate_to: localhost
+      become: false
+      register: osint_origen
+
+    - name: Confirmar que la copia local corresponde a la revisión verificada
+      ansible.builtin.assert:
+        that:
+          - item.stat.isreg | default(false)
+          - (item.stat.checksum | default('')) == item.item.sha256
+        fail_msg: "Falta {{ item.item.nombre }} o su SHA-256 no coincide."
+      loop: "{{ osint_origen.results }}"
+      loop_control:
+        label: "{{ item.item.nombre }}"
+
+    - name: Preparar el directorio de evidencias ficticias
+      ansible.builtin.file:
+        path: /var/www/html/osint
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Publicar los archivos verificados
+      ansible.builtin.copy:
+        src: "{{ osint_directorio }}/{{ item.nombre }}"
+        dest: "/var/www/html/osint/{{ item.nombre }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: "{{ osint_archivos }}"
+      when: item.nombre != 'indice-osint.txt'
+
+    - name: Publicar el índice con el DNS del clon
+      ansible.builtin.copy:
+        content: >-
+          {{ lookup('ansible.builtin.file', osint_directorio ~ '/indice-osint.txt', rstrip=False)
+             | replace('DNS interno: 192.168.20.20', 'DNS interno: ' ~ hostvars['bsr-windows01'].ansible_host) }}
+        dest: /var/www/html/osint/indice-osint.txt
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Habilitar el servidor HTTP
+      ansible.builtin.systemd_service:
+        name: apache2.service
+        enabled: true
+        state: started
+
+    - name: Verificar la respuesta HTTP de cada archivo
+      ansible.builtin.uri:
+        url: "http://{{ ansible_host }}/osint/{{ item.nombre }}"
+        method: HEAD
+        status_code: 200
+        use_proxy: false
+      loop: "{{ osint_archivos }}"

@@ -1,0 +1,64 @@
+---
+- name: Verificar Windows Server 2025 independiente por WinRM HTTPS
+  hosts: bsr-windows01
+  gather_facts: false
+  tasks:
+    - name: Confirmar que Ansible recibe pong de Windows
+      ansible.windows.win_ping:
+
+    - name: Comprobar edición, red y estado anterior a AD y DNS
+      ansible.windows.win_powershell:
+        parameters:
+          IPv4: "{{ ansible_host }}"
+          Controlador: "{{ banco_winrm_controlador }}"
+        script: |
+          param([string] $IPv4, [string] $Controlador)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $os = Get-CimInstance Win32_OperatingSystem
+          $equipo = Get-CimInstance Win32_ComputerSystem
+          $adaptadores = @(Get-NetAdapter -Physical)
+          $direcciones = @(Get-NetIPAddress -IPAddress $IPv4 -AddressFamily IPv4)
+          $rutas = @(Get-NetRoute -PolicyStore ActiveStore | Where-Object {
+              $_.DestinationPrefix -in @('0.0.0.0/0', '::/0')
+          })
+          $serviciosAdDns = @(Get-Service -Name DNS,NTDS -ErrorAction SilentlyContinue)
+          $puertos = @(Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in @(5985, 5986) })
+          if ($os.BuildNumber -ne '26100' -or $os.Caption -notmatch 'Windows Server 2025 Standard') {
+              throw 'La edición de Windows no coincide con el medio de referencia.'
+          }
+          if ($equipo.PartOfDomain -or [int]$equipo.DomainRole -ne 2 -or $serviciosAdDns) {
+              throw 'El sistema debe ser un servidor independiente previo a AD y DNS.'
+          }
+          if ($adaptadores.Count -ne 1 -or $direcciones.Count -ne 1 -or $rutas) {
+              throw 'La VM debe tener una IPv4 privada en un adaptador y carecer de rutas por defecto.'
+          }
+          if (5985 -in $puertos.LocalPort -or 5986 -notin $puertos.LocalPort) {
+              throw 'Se esperaba WinRM HTTPS en 5986.'
+          }
+          $regla = Get-NetFirewallRule -Name BancoLitoral-WinRM-HTTPS
+          $filtro = $regla | Get-NetFirewallAddressFilter
+          if ([string]$regla.Enabled -ne 'True' -or
+              ($Controlador -notin $filtro.RemoteAddress -and "$Controlador/32" -notin $filtro.RemoteAddress) -or
+              ($IPv4 -notin $filtro.LocalAddress -and "$IPv4/32" -notin $filtro.LocalAddress)) {
+              throw 'El acceso a WinRM debe quedar limitado a la IPv4 del controlador.'
+          }
+          $ubr = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').UBR
+          $Ansible.Result = @{
+              nombre = $equipo.Name
+              edicion = $os.Caption
+              compilacion = "$($os.BuildNumber).$ubr"
+              adaptador = $adaptadores[0].InterfaceDescription
+              ipv4 = "$IPv4/$($direcciones[0].PrefixLength)"
+              grupo = $equipo.Domain
+              dominio = $equipo.PartOfDomain
+              servicios_ad_dns = @($serviciosAdDns | ForEach-Object { $_.Name })
+              agente_qemu = (Get-Service QEMU-GA).Status.ToString()
+              controlador_winrm = $Controlador
+              winrm = 'HTTPS 5986'
+          }
+      register: evidencia_winrm
+
+    - name: Mostrar el estado verificado de Windows
+      ansible.builtin.debug:
+        var: evidencia_winrm.result

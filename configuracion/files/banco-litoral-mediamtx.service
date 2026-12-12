@@ -1,0 +1,15 @@
+[Unit]
+Description=Banco Litoral - retransmisión local de vídeo
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=mediamtx
+Group=mediamtx
+ExecStart=/usr/local/bin/mediamtx /usr/local/etc/mediamtx/mediamtx.yml
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,18 @@
+services:
+  db:
+    environment:
+      BANKSEC_AUDIT_DB_PASSWORD: ${BANKSEC_AUDIT_DB_PASSWORD:?Falta la contraseña de auditoría}
+    volumes:
+      - mariadb_portal:/var/lib/mysql
+      - ./init-portal.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+      - ./init-auditor.sh:/docker-entrypoint-initdb.d/002-auditor.sh:ro
+
+  app:
+    image: banco-litoral/banksec-portal:1
+    environment:
+      AUDIT_DB_USER: audit_reader
+      AUDIT_DB_PASSWORD: ${BANKSEC_AUDIT_DB_PASSWORD:?Falta la contraseña de auditoría}
+      FLASK_SECRET_KEY: ${BANKSEC_FLASK_SECRET_KEY:?Falta la clave de sesión}
+
+volumes:
+  mariadb_portal:

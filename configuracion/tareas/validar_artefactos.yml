@@ -1,0 +1,24 @@
+---
+- name: Consultar los artefactos en el controlador Ansible
+  ansible.builtin.stat:
+    path: "{{ item.ruta }}"
+    checksum_algorithm: sha256
+    follow: false
+  loop: "{{ artefactos_requeridos }}"
+  loop_control:
+    label: "{{ item.ruta }}"
+  register: archivos_locales
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Confirmar tipo y SHA-256 antes de aprovisionar
+  ansible.builtin.assert:
+    that:
+      - item.stat.isreg | default(false)
+      - (item.stat.checksum | default('')) == item.item.sha256
+    fail_msg: "Falta {{ item.item.ruta }} o su SHA-256 no coincide."
+  loop: "{{ archivos_locales.results }}"
+  loop_control:
+    label: "{{ item.item.ruta }}"
+  run_once: true

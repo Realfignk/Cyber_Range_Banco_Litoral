@@ -1,0 +1,25 @@
+rtsp: false
+rtmp: false
+webrtc: false
+srt: false
+moq: false
+hls: true
+hlsAddress: {{ (ansible_host ~ ':8888') | to_json }}
+
+authMethod: internal
+authInternalUsers:
+  - user: any
+    ips:
+      - {{ hostvars['bsr-linux01'].ansible_host | to_json }}
+    permissions:
+      - action: read
+        path: camara
+
+paths:
+  camara:
+{% if mediamtx_fuente %}
+    source: {{ mediamtx_fuente | to_json }}
+    sourceOnDemand: true
+{% else %}
+    source: publisher
+{% endif %}

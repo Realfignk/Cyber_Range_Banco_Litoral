@@ -1,0 +1,133 @@
+---
+- name: Aprovisionar el servicio Docker local del piloto Debian
+  hosts: banksec_hosts
+  gather_facts: true
+  become: true
+  vars:
+    lote_piloto: "{{ playbook_dir }}/../artefactos/docker-piloto"
+    destino_piloto: /opt/banco-litoral/piloto
+  pre_tasks:
+    - name: Confirmar que el destino pertenece al clon aislado
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Debian'
+          - ansible_facts.distribution_major_version == '13'
+          - ansible_facts.architecture == 'x86_64'
+          - ansible_facts.hostname == inventory_hostname
+          - ansible_host in ansible_facts.all_ipv4_addresses
+          - (ansible_facts.default_ipv4 | default({}) | length) == 0
+          - (ansible_facts.default_ipv6 | default({}) | length) == 0
+
+    - name: Validar las sumas del lote en el controlador
+      ansible.builtin.command: sha256sum --strict -c SHA256SUMS
+      args:
+        chdir: "{{ lote_piloto }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+  tasks:
+    - name: Preparar directorios del piloto y del motor
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop:
+        - "{{ destino_piloto }}"
+        - /etc/docker
+
+    - name: Copiar el lote verificado y los archivos del servicio
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ destino_piloto }}/"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - "{{ lote_piloto }}/debs"
+        - "{{ lote_piloto }}/nginx.tar"
+        - "{{ lote_piloto }}/nginx.id"
+        - "{{ lote_piloto }}/SHA256SUMS"
+        - "{{ playbook_dir }}/../contenedores/piloto/compose.yaml"
+        - "{{ playbook_dir }}/../contenedores/piloto/health"
+
+    - name: Validar las sumas del lote en la Debian
+      ansible.builtin.command: sha256sum --strict -c SHA256SUMS
+      args:
+        chdir: "{{ destino_piloto }}"
+      changed_when: false
+
+    - name: Configurar el motor sin reenvío ni puente por defecto
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        content: |
+          {
+            "bridge": "none",
+            "ip-forward": false,
+            "ip-masq": false
+          }
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Reiniciar Docker
+
+    - name: Instalar Docker y Compose únicamente desde los paquetes locales
+      ansible.builtin.shell: >-
+        apt-get -y --no-install-recommends
+        -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=-
+        install {{ destino_piloto | quote }}/debs/*.deb
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+        LC_ALL: C
+      register: instalacion_piloto
+      changed_when: "'0 upgraded, 0 newly installed, 0 to remove' not in instalacion_piloto.stdout"
+
+    - name: Habilitar Docker en la Debian piloto
+      ansible.builtin.systemd_service:
+        name: docker.service
+        enabled: true
+        state: started
+
+    - name: Aplicar la configuración de Docker antes de levantar el piloto
+      ansible.builtin.meta: flush_handlers
+
+    - name: Consultar la imagen local de Nginx
+      ansible.builtin.command: docker image inspect nginx:stable-alpine
+      register: nginx_local
+      changed_when: false
+      failed_when: nginx_local.rc != 0 and 'No such image' not in nginx_local.stderr
+
+    - name: Cargar Nginx desde el archivo si falta o cambió la imagen
+      ansible.builtin.command: "docker load --input {{ destino_piloto }}/nginx.tar"
+      when: >-
+        nginx_local.rc != 0 or
+        (nginx_local.stdout | from_json | first).Id != lookup('ansible.builtin.file', lote_piloto + '/nginx.id')
+
+    - name: Levantar el piloto con Docker Compose sin descargar imágenes
+      community.docker.docker_compose_v2:
+        project_src: "{{ destino_piloto }}"
+        project_name: banco-litoral-piloto
+        pull: never
+        state: present
+
+    - name: Confirmar la respuesta HTTP dentro del contenedor
+      ansible.builtin.command: >-
+        docker compose -p banco-litoral-piloto exec -T web
+        wget -q -T 3 -O - http://127.0.0.1/health
+      args:
+        chdir: "{{ destino_piloto }}"
+      register: salud_piloto
+      changed_when: false
+      until: >-
+        salud_piloto.rc == 0 and
+        (salud_piloto.stdout | from_json).get('service') == 'banco-litoral-piloto' and
+        (salud_piloto.stdout | from_json).get('status') == 'ok'
+      retries: 8
+      delay: 2
+
+  handlers:
+    - name: Reiniciar Docker
+      ansible.builtin.systemd_service:
+        name: docker.service
+        state: restarted

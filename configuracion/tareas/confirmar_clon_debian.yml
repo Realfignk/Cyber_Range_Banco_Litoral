@@ -1,0 +1,9 @@
+---
+- name: Confirmar la identidad y conectividad privada de la VM del clon
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Debian'
+      - ansible_facts.distribution_major_version == '13'
+      - ansible_host in ansible_facts.all_ipv4_addresses
+      - (ansible_facts.default_ipv4 | default({}) | length) == 0
+      - (ansible_facts.default_ipv6 | default({}) | length) == 0

@@ -1,0 +1,247 @@
+---
+- name: Preparar Active Directory y DNS en el Windows del clon
+  hosts: bsr-windows01
+  gather_facts: false
+  vars:
+    ansible_user: "{{ banco_winrm_usuario_actual | default(banco_winrm_usuario_inicial) }}"
+  tasks:
+    - name: Cotejar el dominio KVM que se usará para reiniciar Windows
+      ansible.builtin.command:
+        argv:
+          - virsh
+          - -c
+          - qemu:///system
+          - domiflist
+          - "{{ banco_windows_libvirt_dominio }}"
+      delegate_to: localhost
+      register: interfaz_hipervisor_ad
+      changed_when: false
+
+    - name: Confirmar que el dominio KVM usa la interfaz esperada
+      ansible.builtin.assert:
+        that:
+          - interfaz_hipervisor_ad.stdout is search(banco_redes.operacion.red_libvirt ~ '\s+virtio\s+' ~ mac_libvirt)
+
+    - name: Confirmar la IP privada, el adaptador y el estado del servidor
+      ansible.windows.win_powershell:
+        parameters:
+          IPv4: "{{ ansible_host }}"
+        script: |
+          param([string] $IPv4)
+          $Ansible.Changed = $false
+          $interfaces = @(Get-NetIPAddress -AddressFamily IPv4 -IPAddress $IPv4)
+          if ($interfaces.Count -ne 1) {
+              throw "No se encontró un único adaptador con la IPv4 del inventario."
+          }
+          $rutas = Get-NetRoute -PolicyStore ActiveStore | Where-Object {
+              $_.DestinationPrefix -in @('0.0.0.0/0', '::/0')
+          }
+          if ($rutas) {
+              throw "La VM tiene una ruta por defecto."
+          }
+          $servidor = Get-CimInstance -ClassName Win32_ComputerSystem
+          $Ansible.Result = @{
+              adaptador = $interfaces[0].InterfaceAlias
+              dominio = $servidor.Domain
+              nombre = $servidor.Name
+              rol = [int] $servidor.DomainRole
+          }
+      register: estado_ad
+
+    - name: Aceptar una caja independiente o el controlador esperado
+      ansible.builtin.assert:
+        that:
+          - segmento == 'operacion'
+          - estado_ad.result.rol == 2 or
+            (estado_ad.result.rol in [4, 5]
+            and (estado_ad.result.dominio | lower) == banco_dominio_ad
+            and (estado_ad.result.nombre | lower) == inventory_hostname)
+        fail_msg: "La VM debe ser un Windows Server independiente o el controlador del clon."
+
+    - name: Preparar el controlador nuevo
+      when: estado_ad.result.rol == 2
+      block:
+        - name: Requerir la contraseña DSRM desde Vault
+          ansible.builtin.assert:
+            that: (vault_ad_dsrm_password | default('') | length) >= 12
+            fail_msg: "Define vault_ad_dsrm_password en el Vault privado del clon."
+          no_log: true
+
+        - name: Configurar el nombre del Windows del clon
+          ansible.windows.win_hostname:
+            name: "{{ inventory_hostname | upper }}"
+          register: nombre_ad
+
+        - name: Reiniciar Windows si cambió su nombre
+          ansible.windows.win_reboot:
+            reboot_timeout: 600
+          when: nombre_ad.reboot_required
+
+        - name: Instalar los componentes locales de Active Directory
+          ansible.windows.win_feature:
+            name: AD-Domain-Services
+            include_management_tools: true
+            state: present
+          register: componentes_ad
+
+        - name: Reiniciar la caja independiente si lo requiere la instalación de componentes
+          ansible.windows.win_reboot:
+            reboot_timeout: 900
+          when: componentes_ad.reboot_required
+
+        - name: Registrar el arranque inmediatamente anterior a la promoción
+          ansible.windows.win_powershell:
+            script: |
+              $Ansible.Changed = $false
+              $Ansible.Result = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')
+          register: arranque_pre_promocion_ad
+
+        - name: Crear el bosque y su DNS
+          microsoft.ad.domain:
+            dns_domain_name: "{{ banco_dominio_ad }}"
+            domain_netbios_name: "{{ banco_dominio_netbios }}"
+            safe_mode_password: "{{ vault_ad_dsrm_password }}"
+            install_dns: true
+            create_dns_delegation: false
+            reboot: false
+          register: promocion_ad
+          no_log: true
+
+        - name: Confirmar que la creación del bosque quedó lista para el reinicio
+          ansible.builtin.assert:
+            that: promocion_ad.reboot_required
+
+        - name: Reiniciar únicamente el Windows de KVM mediante su agente
+          ansible.builtin.command:
+            argv:
+              - virsh
+              - -c
+              - qemu:///system
+              - reboot
+              - "{{ banco_windows_libvirt_dominio }}"
+              - --mode
+              - agent
+          delegate_to: localhost
+
+        - name: Cambiar a la cuenta del nuevo dominio para las conexiones WinRM
+          ansible.builtin.set_fact:
+            banco_winrm_usuario_actual: '{{ banco_dominio_netbios }}\Administrator'
+
+    - name: Descartar la conexión anterior
+      ansible.builtin.meta: reset_connection
+
+    - name: Esperar que WinRM HTTPS acepte la cuenta de dominio
+      ansible.builtin.wait_for_connection:
+        delay: 25
+        connect_timeout: 10
+        sleep: 10
+        timeout: 900
+      when: estado_ad.result.rol == 2
+
+    - name: Confirmar acceso WinRM autenticado como administrador del dominio
+      ansible.windows.win_ping:
+
+    - name: Verificar el rol, la identidad y el reinicio del controlador
+      ansible.windows.win_powershell:
+        parameters:
+          Dominio: "{{ banco_dominio_ad }}"
+          Usuario: '{{ banco_dominio_netbios }}\Administrator'
+          ArranqueAnterior: "{{ arranque_pre_promocion_ad.result if estado_ad.result.rol == 2 else '' }}"
+        script: |
+          param([string] $Dominio, [string] $Usuario, [string] $ArranqueAnterior)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $equipo = Get-CimInstance Win32_ComputerSystem
+          $arranque = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')
+          $identidad = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+          $servicios = @(Get-Service DNS,NTDS,Netlogon)
+          $rutas = @(Get-NetRoute -PolicyStore ActiveStore | Where-Object {
+              $_.DestinationPrefix -in @('0.0.0.0/0', '::/0')
+          })
+          if ($equipo.Domain -ine $Dominio -or [int]$equipo.DomainRole -notin @(4,5) -or
+              $identidad -ine $Usuario -or ($ArranqueAnterior -and $arranque -eq $ArranqueAnterior) -or
+              $rutas -or ($servicios | Where-Object Status -ne Running)) {
+              throw 'El controlador, el reinicio o la identidad de WinRM aún no coinciden con lo esperado.'
+          }
+          $Ansible.Result = @{
+              dominio = $equipo.Domain
+              identidad_winrm = $identidad
+              rol = [int]$equipo.DomainRole
+              arranque_anterior_utc = $ArranqueAnterior
+              arranque_utc = $arranque
+              servicios_activos = @($servicios.Name)
+          }
+      register: prueba_controlador_ad
+      until: prueba_controlador_ad is succeeded
+      retries: 20
+      delay: 10
+
+    - name: Mostrar el estado del controlador
+      ansible.builtin.debug:
+        var: prueba_controlador_ad.result
+
+    - name: Usar el propio controlador como DNS en su adaptador privado
+      ansible.windows.win_dns_client:
+        adapter_names:
+          - "{{ estado_ad.result.adaptador }}"
+        dns_servers:
+          - "{{ ansible_host }}"
+
+    - name: Publicar los registros A del segmento de operación
+      ansible.windows.win_powershell:
+        parameters:
+          Zona: "{{ banco_dominio_ad }}"
+          Nombre: "{{ item }}"
+          IPv4: "{{ hostvars[item].ansible_host }}"
+        script: |
+          param([string] $Zona, [string] $Nombre, [string] $IPv4)
+          $Ansible.Changed = $false
+          $ErrorActionPreference = 'Stop'
+          $existentes = @(Get-DnsServerResourceRecord -ZoneName $Zona -Name $Nombre -RRType A -ErrorAction SilentlyContinue)
+          if ($existentes.Count -eq 0) {
+              Add-DnsServerResourceRecordA -ZoneName $Zona -Name $Nombre -IPv4Address $IPv4
+              $Ansible.Changed = $true
+          }
+          elseif ($existentes.Count -ne 1 -or
+                  $existentes[0].RecordData.IPv4Address.IPAddressToString -ne $IPv4) {
+              throw "El registro A de $Nombre ya existe con otros datos. Revisa la zona del clon."
+          }
+      loop: "{{ groups['all'] }}"
+      when: item != inventory_hostname and hostvars[item].segmento == segmento
+
+    - name: Confirmar que DNS anuncia el controlador por LDAP
+      ansible.windows.win_powershell:
+        parameters:
+          Zona: "{{ banco_dominio_ad }}"
+          Servidor: "{{ ansible_host }}"
+          NombreDC: "{{ inventory_hostname }}.{{ banco_dominio_ad }}"
+        script: |
+          param([string] $Zona, [string] $Servidor, [string] $NombreDC)
+          $Ansible.Changed = $false
+          $registros = Resolve-DnsName -Name "_ldap._tcp.dc._msdcs.$Zona" -Type SRV -Server $Servidor -DnsOnly -ErrorAction Stop
+          $controlador = $registros | Where-Object {
+              $_.NameTarget -and $_.NameTarget.TrimEnd('.') -ieq $NombreDC -and $_.Port -eq 389
+          }
+          if (-not $controlador) {
+              throw "DNS aún no anuncia el controlador del clon en el SRV LDAP."
+          }
+      register: anuncio_ldap
+      until: anuncio_ldap is succeeded
+      retries: 12
+      delay: 10
+
+    - name: Resolver las IPv4 de operación directamente en el DNS del clon
+      ansible.windows.win_powershell:
+        parameters:
+          Fqdn: "{{ item }}.{{ banco_dominio_ad }}"
+          Servidor: "{{ ansible_host }}"
+          IPv4: "{{ hostvars[item].ansible_host }}"
+        script: |
+          param([string] $Fqdn, [string] $Servidor, [string] $IPv4)
+          $Ansible.Changed = $false
+          $respuestas = Resolve-DnsName -Name $Fqdn -Type A -Server $Servidor -DnsOnly -ErrorAction Stop
+          if ($IPv4 -notin $respuestas.IPAddress) {
+              throw "El DNS del clon no devolvió la IPv4 esperada para $Fqdn."
+          }
+      loop: "{{ groups['all'] }}"
+      when: hostvars[item].segmento == segmento

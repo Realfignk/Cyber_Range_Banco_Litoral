@@ -5,9 +5,14 @@
 !.env.example
 *.box
 *.vmdk
+*.qcow2
+*.qcow
+*.vdi
+*.vhdx
 *.iso
 *.tar
 *.tar.gz
+*.tgz
 *.ova
 *.pem
 *.key
