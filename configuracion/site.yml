@@ -1,0 +1,29 @@
+---
+- name: Preparar la identidad de las Debian del clon
+  hosts: linux
+  gather_facts: true
+  tasks:
+    - name: Confirmar que es Debian 13 y que la IP corresponde al clon
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Debian'
+          - ansible_facts.distribution_major_version == '13'
+          - ansible_host in ansible_facts.all_ipv4_addresses
+          - (ansible_facts.default_ipv4 | default({}) | length) == 0
+          - (ansible_facts.default_ipv6 | default({}) | length) == 0
+
+    - name: Configurar el nombre del nodo
+      become: true
+      ansible.builtin.hostname:
+        name: "{{ inventory_hostname }}"
+
+- name: Comprobar la administración de Windows en el clon
+  hosts: windows
+  gather_facts: true
+  tasks:
+    - name: Confirmar que Windows tiene la IPv4 del inventario
+      ansible.builtin.assert:
+        that: ansible_host in ansible_facts.ip_addresses
+
+    - name: Comprobar el canal de administración
+      ansible.windows.win_ping:

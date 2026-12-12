@@ -1,0 +1,13 @@
+services:
+  web:
+    image: nginx:stable-alpine
+    pull_policy: never
+    ports:
+      - "127.0.0.1:18080:80"
+    volumes:
+      - ./health:/usr/share/nginx/html/health:ro
+    networks:
+      - piloto
+networks:
+  piloto:
+    internal: true
