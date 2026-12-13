@@ -78,12 +78,14 @@ Flujo recomendado:
 ### Qué ya viene en el repositorio
 
 Git incluye el código, inventarios, playbooks, Compose, scripts, plantillas y
-guías. Git LFS distribuye los dos lotes comprobables del rango:
+guías. Git LFS distribuye los lotes de imágenes y paquetes, además del binario
+MediaMTX para Camera01:
 
 | Recurso | Cómo obtenerlo y comprobarlo |
 |---|---|
 | Imágenes de BL-04A, BL-04B y BL-08 | `git lfs pull`; verifica `artefactos/utilidades01-base/SHA256SUMS`. |
 | Paquetes NFS de BL-06B | `git lfs pull`; verifica `artefactos/nfs-offline/SHA256SUMS`. Incluye `nfs-common`, `nfs-kernel-server`, `rpcbind` y dependencias para Debian 13 amd64. |
+| MediaMTX para Camera01 | `git lfs pull`; verifica `artefactos/mediamtx/SHA256SUMS`. El archivo de credenciales y la URL RTSP se preparan localmente y no se versionan. |
 | Material OSINT de BL-01/BL-14 | Incluido en `artefactos/osint/`; comprueba los cuatro archivos con `sha256sum --strict -c artefactos/osint/SHA256SUMS`. El bundle Git se puede inspeccionar sin red. |
 | Simulador benigno de BL-13 | Incluido en `artefactos/registro-local/`; verifica binario, fuente y señuelo con `sha256sum --strict -c artefactos/registro-local/SHA256SUMS`. El envío es simulado y no usa red. |
 | Cliente BL-15 y automatización | Ya versionados en `configuracion/maquinas/` y los playbooks indicados en la guía. |
@@ -112,7 +114,7 @@ con credenciales. Prepáralos localmente en las rutas indicadas:
 | Paquetes de Docker para Debian aisladas | Genera `artefactos/docker-piloto/` en un anfitrión Debian conectado con las instrucciones de [Lote offline de Docker](#lote-offline-de-docker-para-el-piloto). |
 | Imágenes y ruedas de BankSec | En un anfitrión con Docker e Internet, ejecuta las instrucciones de [BankSec base](#banksec-base-y-mariadb-sin-internet-en-el-clon) y [portal completo](#portal-completo-de-evaluación-desde-la-fuente-versionada). Mantén los TAR, ruedas y TLS dentro de `artefactos/`, no en Git. |
 | Zabbix | Descarga el MSI de Agent 2 desde Zabbix y crea los lotes Debian usando los estados `linux.status` y `security.status`; sigue [Zabbix en KVM](docs/zabbix-kvm.md). Genera credenciales locales nuevas. |
-| MediaMTX y datos de cámara | Descarga el binario para la arquitectura del invitado desde la fuente oficial, guárdalo en `artefactos/mediamtx/mediamtx` y calcula su SHA-256. Copia `configuracion/camara.local.yml.example` a `artefactos/camara/camara.yml`, modo `0600`. Antes de activar la fuente, prueba la URL RTSP con VLC; luego separa IP, usuario, contraseña, puerto y ruta. La prueba física puede hacerse después. |
+| Datos de cámara | Prueba la URL RTSP con VLC; luego separa IP, usuario, contraseña, puerto y ruta en `artefactos/camara/camara.yml`, modo `0600`. Ese archivo es privado y no se versiona. El binario MediaMTX se obtiene con Git LFS como se explica abajo. |
 
 La plantilla de cámara puede permanecer con `camara_habilitada: false` hasta
 la prueba física, pero el aprovisionamiento de Camera01 aún exige el binario,
@@ -582,10 +584,39 @@ git commit -m "Añade lote offline de NFS"
 ```
 
 La mayoría de `artefactos/` se mantiene fuera de Git. Se versionan explícitamente
-los paquetes NFS e imágenes de Utilidades01 con Git LFS, y los materiales
-ficticios OSINT y BL-13 con Git normal. La IP y las credenciales de la cámara
-se guardan en `artefactos/camara/camara.yml`, fuera de Git y con modo `0600`.
-Para preparar MediaMTX antes de conectar el hardware, deja
+los paquetes NFS, las imágenes de Utilidades01 y el binario de MediaMTX con Git
+LFS; los manifiestos SHA-256 y los materiales ficticios OSINT y BL-13 usan Git
+normal. La IP y las credenciales de la cámara se guardan en
+`artefactos/camara/camara.yml`, fuera de Git y con modo `0600`.
+
+#### MediaMTX para Camera01
+
+El binario distribuido es el lanzamiento oficial independiente para Linux y la
+arquitectura de la VM (Debian 13 amd64). El anfitrión necesita Internet para
+descargarlo; la VM no. Elige una versión concreta en
+[MediaMTX Releases](https://github.com/bluenviron/mediamtx/releases), descarga
+el archivo `mediamtx_v<VERSION>_linux_amd64.tar.gz` y prepara el artefacto desde
+la raíz del repositorio:
+
+```sh
+VERSION=X.Y.Z # reemplázalo con la versión elegida, sin la letra v
+curl -fL \
+  "https://github.com/bluenviron/mediamtx/releases/download/v${VERSION}/mediamtx_v${VERSION}_linux_amd64.tar.gz" \
+  -o "/tmp/mediamtx_v${VERSION}_linux_amd64.tar.gz"
+tar -tzf "/tmp/mediamtx_v${VERSION}_linux_amd64.tar.gz"
+tar -xzf "/tmp/mediamtx_v${VERSION}_linux_amd64.tar.gz" -C /tmp mediamtx
+mkdir -p artefactos/mediamtx
+install -m 0755 /tmp/mediamtx artefactos/mediamtx/mediamtx
+(cd artefactos/mediamtx && sha256sum mediamtx > SHA256SUMS)
+sha256sum --strict -c artefactos/mediamtx/SHA256SUMS
+```
+
+El binario se versiona con Git LFS y su manifiesto con Git normal. Para añadir
+una revisión nueva, confirma que `.gitattributes` mantiene el filtro LFS de
+`artefactos/mediamtx/mediamtx` y que `.gitignore` permite el binario y
+`SHA256SUMS`; después agrega ambos archivos al commit. En cada clon,
+`git lfs pull` descarga el binario. Para preparar la VM antes de conectar el
+hardware, deja
 `camara_habilitada: false` en ese archivo; el hash del binario sigue siendo
 obligatorio.
 

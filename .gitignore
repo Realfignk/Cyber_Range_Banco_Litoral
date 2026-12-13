@@ -44,3 +44,7 @@ artefactos/registro-local/*
 !artefactos/registro-local/registro-senuelo.log
 !artefactos/registro-local/simulador
 !artefactos/registro-local/simulador.c
+!artefactos/mediamtx/
+artefactos/mediamtx/*
+!artefactos/mediamtx/SHA256SUMS
+!artefactos/mediamtx/mediamtx
