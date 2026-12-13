@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Perfil del personal | Banco Litoral{% endblock %}
+
+{% block content %}
+
+<div class="mb-4">
+    <h2>Datos personales del personal</h2>
+    <p class="text-secondary">
+        Completar o actualizar la información de la cuenta.
+    </p>
+</div>
+
+<div class="card p-4">
+    <div class="mb-3">
+        <strong>Usuario:</strong> {{ usuario.nombre_usuario }}
+    </div>
+
+    <div class="mb-4">
+        <strong>Rol:</strong>
+        <span class="badge text-bg-secondary">
+            {{ usuario.rol }}
+        </span>
+    </div>
+
+    <form method="POST"
+          action="{{ url_for(
+              'admin_users.edit_staff_profile',
+              user_id=usuario.id
+          ) }}">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <div class="mb-3">
+            <label class="form-label">Nombres</label>
+            <input type="text"
+                   name="nombres"
+                   class="form-control"
+                   maxlength="100"
+                   value="{{ usuario.nombres or '' }}"
+                   required>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Apellidos</label>
+            <input type="text"
+                   name="apellidos"
+                   class="form-control"
+                   maxlength="100"
+                   value="{{ usuario.apellidos or '' }}"
+                   required>
+        </div>
+
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-bank">
+                Guardar perfil
+            </button>
+
+            <a href="{{ url_for('admin_users.list_users') }}"
+               class="btn btn-outline-secondary">
+                Cancelar
+            </a>
+        </div>
+    </form>
+</div>
+
+{% endblock %}

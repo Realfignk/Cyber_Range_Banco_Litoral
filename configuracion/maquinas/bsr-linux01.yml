@@ -25,11 +25,11 @@
         create_home: true
         state: present
 
-    - name: 2. Crear regla sudoers validada con visudo
+    - name: Crear regla sudoers de banksec_ops para find, validada con visudo
       ansible.builtin.copy:
         dest: /etc/sudoers.d/bl05a-banksec-ops
         content: |
-          banksec_ops ALL=(root) NOPASSWD: /usr/bin/journalctl
+          banksec_ops ALL=(root) NOPASSWD: /usr/bin/find
         owner: root
         group: root
         mode: '0440'
@@ -45,7 +45,7 @@
 
     - name: 2. Copiar script con permisos 0777
       ansible.builtin.copy:
-        src: files/respaldo_movimientos.sh
+        src: "{{ inventory_dir }}/../maquinas/respaldo_movimientos.sh"
         dest: /opt/banksec/scripts/respaldo-movimientos.sh
         owner: root
         group: root

@@ -139,6 +139,15 @@
         - "{{ playbook_dir }}/../contenedores/banksec/init-auditor.sh"
       when: banksec_portal | bool
 
+    - name: Copiar el sembrador de cuentas antes de iniciar el contenedor de solo lectura
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/sembrar_cuentas_portal.py"
+        dest: "{{ destino_banksec }}/sembrar_cuentas_portal.py"
+        owner: root
+        group: root
+        mode: '0644'
+      when: banksec_portal | bool
+
     - name: Cotejar las sumas en la Debian
       ansible.builtin.command: sha256sum --strict -c SHA256SUMS
       args:
@@ -329,38 +338,6 @@
       no_log: true
       when: banksec_portal | bool
 
-    - name: Copiar el sembrador de cuentas al directorio del portal
-      ansible.builtin.copy:
-        src: "{{ playbook_dir }}/files/sembrar_cuentas_portal.py"
-        dest: "{{ destino_banksec }}/sembrar_cuentas_portal.py"
-        owner: root
-        group: root
-        mode: '0600'
-      when: banksec_portal | bool
-
-    - name: Copiar el sembrador al contenedor de la aplicación
-      ansible.builtin.command:
-        argv:
-          - docker
-          - compose
-          - -p
-          - "{{ proyecto_banksec }}"
-          - -f
-          - compose.yaml
-          - -f
-          - compose.portal.yaml
-          - --env-file
-          - .env
-          - --env-file
-          - .env.portal
-          - cp
-          - sembrar_cuentas_portal.py
-          - app:/tmp/sembrar_cuentas_portal.py
-      args:
-        chdir: "{{ destino_banksec }}"
-      changed_when: false
-      when: banksec_portal | bool
-
     - name: Crear dos cuentas ficticias por rol sin alterar las existentes
       ansible.builtin.command:
         argv:
@@ -378,9 +355,11 @@
           - .env.portal
           - exec
           - -T
+          - -e
+          - PYTHONPATH=/app
           - app
           - python
-          - /tmp/sembrar_cuentas_portal.py
+          - /run/sembrar_cuentas_portal.py
         stdin: "{{ cuentas_prueba_portal_con_password | to_json }}"
       args:
         chdir: "{{ destino_banksec }}"

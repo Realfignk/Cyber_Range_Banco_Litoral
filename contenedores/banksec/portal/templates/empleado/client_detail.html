@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+
+{% block title %}Detalle del cliente | Banco Litoral{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <a href="{{ url_for('clients.list_clients') }}"
+       class="text-decoration-none">
+        ← Volver a clientes
+    </a>
+
+    <h2 class="mt-3">Ficha del cliente</h2>
+    <p class="text-secondary">
+        Información general y productos bancarios registrados.
+    </p>
+</div>
+
+<div class="card p-4 mb-4">
+    <h5 class="mb-3">Información personal</h5>
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <strong>Código de cliente</strong>
+            <p>{{ cliente.codigo_cliente }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Nombre completo</strong>
+            <p>{{ cliente.nombres }} {{ cliente.apellidos }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Nombre de usuario</strong>
+            <p>{{ cliente.nombre_usuario }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Correo electrónico</strong>
+            <p>{{ cliente.correo }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Estado del cliente</strong>
+            <p>
+                {% if cliente.estado_cliente == "activo" %}
+                    <span class="badge text-bg-success">Activo</span>
+                {% else %}
+                    <span class="badge text-bg-warning">Suspendido</span>
+                {% endif %}
+            </p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Estado del usuario</strong>
+            <p>
+                {% if cliente.estado_usuario == "activo" %}
+                    <span class="badge text-bg-success">Activo</span>
+                {% elif cliente.estado_usuario == "suspendido" %}
+                    <span class="badge text-bg-warning">Suspendido</span>
+                {% else %}
+                    <span class="badge text-bg-secondary">Deshabilitado</span>
+                {% endif %}
+            </p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Fecha de registro</strong>
+            <p>{{ cliente.creado_en.strftime('%d/%m/%Y %H:%M') }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Último acceso</strong>
+            <p>
+                {% if cliente.ultimo_acceso %}
+                    {{ cliente.ultimo_acceso.strftime('%d/%m/%Y %H:%M') }}
+                {% else %}
+                    Sin registro de acceso
+                {% endif %}
+            </p>
+        </div>
+    </div>
+</div>
+
+<div class="card p-4">
+    <h5 class="mb-3">Cuentas bancarias</h5>
+
+    {% if cuentas %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Número de cuenta</th>
+                    <th>Tipo</th>
+                    <th>Saldo</th>
+                    <th>Estado</th>
+                    <th>Fecha de apertura</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cuenta in cuentas %}
+                <tr>
+                    <td class="fw-semibold">{{ cuenta.numero_cuenta }}</td>
+                    <td>{{ cuenta.tipo|capitalize }}</td>
+                    <td>
+                        {{ cuenta.moneda }}
+                        {{ "%.2f"|format(cuenta.saldo) }}
+                    </td>
+                    <td>
+                        {% if cuenta.estado == "activa" %}
+                            <span class="badge text-bg-success">Activa</span>
+                        {% elif cuenta.estado == "bloqueada" %}
+                            <span class="badge text-bg-warning">Bloqueada</span>
+                        {% else %}
+                            <span class="badge text-bg-secondary">Cerrada</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ cuenta.creado_en.strftime('%d/%m/%Y') }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="text-secondary mb-0">
+        Este cliente todavía no tiene cuentas bancarias.
+    </p>
+    {% endif %}
+</div>
+
+<div class="alert alert-info mt-4">
+    Esta ficha es exclusivamente de consulta. No permite modificar
+    información personal, estados ni saldos.
+</div>
+{% endblock %}

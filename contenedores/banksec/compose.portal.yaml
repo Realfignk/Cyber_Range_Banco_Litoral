@@ -13,6 +13,13 @@ services:
       AUDIT_DB_USER: audit_reader
       AUDIT_DB_PASSWORD: ${BANKSEC_AUDIT_DB_PASSWORD:?Falta la contraseña de auditoría}
       FLASK_SECRET_KEY: ${BANKSEC_FLASK_SECRET_KEY:?Falta la clave de sesión}
+    volumes:
+      - type: bind
+        source: ./sembrar_cuentas_portal.py
+        target: /run/sembrar_cuentas_portal.py
+        read_only: true
+        bind:
+          create_host_path: false
 
 volumes:
   mariadb_portal:

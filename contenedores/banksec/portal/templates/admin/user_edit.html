@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block title %}Editar acceso | Banco Litoral{% endblock %}
+
+{% block content %}
+
+<div class="mb-4">
+    <h2>Editar datos de acceso</h2>
+    <p class="text-secondary">
+        Modificar la identificación y el correo de la cuenta.
+    </p>
+</div>
+
+<div class="card p-4">
+
+    <div class="mb-3">
+        <strong>Rol:</strong>
+        <span class="badge text-bg-secondary">
+            {{ usuario.rol }}
+        </span>
+    </div>
+
+    <div class="mb-3">
+        <strong>Estado actual:</strong>
+        {{ usuario.estado }}
+    </div>
+
+    <form method="POST"
+          action="{{ url_for(
+              'admin_users.edit_user_access',
+              user_id=usuario.id
+          ) }}">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <div class="mb-3">
+            <label class="form-label">Nombre de usuario</label>
+            <input type="text"
+                   name="nombre_usuario"
+                   class="form-control"
+                   minlength="3"
+                   maxlength="50"
+                   pattern="[A-Za-z0-9._-]+"
+                   value="{{ usuario.nombre_usuario }}"
+                   required>
+        </div>
+
+        <div class="mb-4">
+            <label class="form-label">Correo electrónico</label>
+            <input type="email"
+                   name="correo"
+                   class="form-control"
+                   maxlength="254"
+                   value="{{ usuario.correo }}"
+                   required>
+        </div>
+
+        <div class="alert alert-info">
+            Esta operación no cambia el rol, la contraseña,
+            el nombre completo ni el estado de la cuenta.
+        </div>
+
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-bank">
+                Guardar cambios
+            </button>
+
+            <a href="{{ url_for('admin_users.list_users') }}"
+               class="btn btn-outline-secondary">
+                Cancelar
+            </a>
+        </div>
+
+    </form>
+
+</div>
+
+{% endblock %}

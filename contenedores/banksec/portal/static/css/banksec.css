@@ -1,0 +1,84 @@
+
+/* Estilos generales de Banco Litoral */
+
+body {
+    background-color: #f3f6fa;
+    min-height: 100vh;
+}
+
+.navbar {
+    background-color: #102a43;
+}
+
+.navbar-brand {
+    font-weight: 700;
+    letter-spacing: .5px;
+}
+
+.main-container {
+    max-width: 1200px;
+    margin: 35px auto;
+}
+
+/*No revises este archivo, no tiene nada*/
+
+.card {
+    border: none;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(0,0,0,.06);
+}
+
+.btn-bank {
+    background-color: #147d92;
+    color: white;
+}
+
+.btn-bank:hover {
+    background-color: #0e6475;
+    color: white;
+}
+
+footer {
+    color: #68778a;
+    font-size: .85rem;
+}
+
+/* Estilos exclusivos de la página principal */
+
+.hero {
+    background: linear-gradient(135deg, #102a43, #147d92);
+    color: white;
+    border-radius: 18px;
+    padding: 3.5rem 2.5rem;
+}
+
+.hero p {
+    color: rgba(255,255,255,.85);
+    max-width: 680px;
+}
+
+.stat-card {
+    height: 100%;
+    border-left: 4px solid #147d92;
+}
+
+.service-icon {
+    color: #147d92;
+    font-size: 1.8rem;
+}
+
+.section-title {
+    color: #102a43;
+    font-weight: 700;
+}
+
+.users-table-wide {
+    min-width: 1350px;
+}
+
+.event-details-pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/*Todo listo para transferir el sitio https://192.168.20.10/auditor/auditoria/exportado/buscar*/

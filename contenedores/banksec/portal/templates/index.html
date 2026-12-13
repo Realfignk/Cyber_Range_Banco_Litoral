@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+
+{% block title %}Inicio | Banco Litoral{% endblock %}
+
+{% block content %}
+
+<section class="hero mb-5">
+    <span class="badge bg-light text-dark mb-3">
+        Plataforma bancaria · Entorno académico
+    </span>
+
+    <h1 class="display-5 fw-bold">
+        Bienvenido a Banco Litoral
+    </h1>
+
+    <p class="lead mt-3">
+        Plataforma de demostración de servicios bancarios y mecanismos
+        de ciberseguridad, desarrollada como parte de un entorno
+        académico de pruebas.
+    </p>
+
+    <a href="{{ url_for('auth.login') }}"
+       class="btn btn-light btn-lg mt-3 px-4">
+        Iniciar sesión
+    </a>
+</section>
+
+<section class="mb-5">
+    <h2 class="section-title mb-3">La plataforma</h2>
+
+    <p class="text-secondary">
+        Banco Litoral integra funciones de administración bancaria
+        con controles de seguridad, autenticación, autorización
+        y auditoría. Cada usuario dispone de funciones según
+        el rol que tenga asignado.
+    </p>
+</section>
+
+<section class="mb-5">
+    <h2 class="section-title mb-3">Indicadores generales</h2>
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="card stat-card">
+                <div class="card-body">
+                    <div class="text-secondary small">Usuarios activos</div>
+                    <div class="display-6 fw-bold">
+                        {{ stats.usuarios_activos if stats else "—" }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card stat-card">
+                <div class="card-body">
+                    <div class="text-secondary small">Cuentas activas</div>
+                    <div class="display-6 fw-bold">
+                        {{ stats.cuentas_activas if stats else "—" }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card stat-card">
+                <div class="card-body">
+                    <div class="text-secondary small">Movimientos registrados</div>
+                    <div class="display-6 fw-bold">
+                        {{ stats.movimientos_registrados if stats else "—" }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <p class="text-secondary small mt-2">
+        Cifras agregadas del entorno de laboratorio. No se muestran
+        datos personales ni información individual de cuentas.
+    </p>
+</section>
+
+<section class="mb-5">
+    <h2 class="section-title mb-3">Servicios y funcionalidades</h2>
+
+    <div class="row g-3">
+        <div class="col-md-6 col-lg-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="service-icon mb-2">▣</div>
+                    <h5>Gestión de cuentas</h5>
+                    <p class="text-secondary small mb-0">
+                        Administración y consulta de cuentas bancarias.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-lg-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="service-icon mb-2">⇄</div>
+                    <h5>Operaciones</h5>
+                    <p class="text-secondary small mb-0">
+                        Registro de depósitos, retiros y transferencias.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-lg-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="service-icon mb-2">◇</div>
+                    <h5>Seguridad</h5>
+                    <p class="text-secondary small mb-0">
+                        Autenticación, sesiones y control de permisos.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-lg-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="service-icon mb-2">☷</div>
+                    <h5>Auditoría</h5>
+                    <p class="text-secondary small mb-0">
+                        Registro y trazabilidad de eventos y operaciones.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="card mb-4">
+    <div class="card-body p-4 text-center">
+        <h3 class="section-title">Acceso al sistema</h3>
+        <p class="text-secondary">
+            El portal está destinado exclusivamente a usuarios autorizados.
+            El acceso depende del rol asignado a cada cuenta.
+        </p>
+        <a href="{{ url_for('auth.login') }}" class="btn btn-bank px-4">
+            Acceder al portal
+        </a>
+    </div>
+</section>
+
+<div class="alert alert-warning small" role="alert">
+    <strong>Aviso:</strong>
+    Banco Litoral es un entorno de laboratorio académico.
+    No es una institución financiera real y no procesa
+    operaciones ni datos bancarios reales.
+</div>
+
+{% endblock %}

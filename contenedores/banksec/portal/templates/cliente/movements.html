@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Mis movimientos | Banco Litoral{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2>Mis movimientos</h2>
+    <p class="text-secondary">
+        Historial de operaciones asociadas a tus cuentas bancarias.
+    </p>
+</div>
+
+<div class="card p-4">
+    {% if movimientos %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Tipo</th>
+                    <th>Cuenta origen</th>
+                    <th>Cuenta destino</th>
+                    <th>Importe</th>
+                    <th>Concepto</th>
+                    <th>Referencia</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for movimiento in movimientos %}
+                <tr>
+                    <td>{{ movimiento.fecha_operacion }}</td>
+                    <td>
+                        {% if movimiento.tipo == "deposito" %}
+                            <span class="badge text-bg-success">Depósito</span>
+                        {% elif movimiento.tipo == "retiro" %}
+                            <span class="badge text-bg-danger">Retiro</span>
+                        {% else %}
+                            <span class="badge text-bg-info">Transferencia</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ movimiento.cuenta_origen or "—" }}</td>
+                    <td>{{ movimiento.cuenta_destino or "—" }}</td>
+                    <td class="fw-semibold">
+                        {{ movimiento.moneda }}
+                        {{ "%.2f"|format(movimiento.importe) }}
+                    </td>
+                    <td>{{ movimiento.concepto or "—" }}</td>
+                    <td><small>{{ movimiento.referencia }}</small></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="text-secondary mb-0">
+        Todavía no hay movimientos asociados a tus cuentas.
+    </p>
+    {% endif %}
+</div>
+
+<a href="{{ url_for('cliente_dashboard') }}"
+   class="btn btn-outline-secondary mt-3">
+    Volver al panel
+</a>
+{% endblock %}

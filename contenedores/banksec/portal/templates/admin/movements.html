@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block title %}Movimientos globales | Banco Litoral{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2>Movimientos globales</h2>
+    <p class="text-secondary">
+        Consulta de operaciones registradas en las cuentas del banco.
+        Esta vista es de solo lectura.
+    </p>
+</div>
+
+<div class="card p-4">
+    {% if movimientos %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Tipo</th>
+                    <th>Cliente</th>
+                    <th>Cuenta origen</th>
+                    <th>Cuenta destino</th>
+                    <th>Importe</th>
+                    <th>Concepto</th>
+                    <th>Referencia</th>
+		    <th>Estado</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for movimiento in movimientos %}
+                <tr>
+                    <td>{{ movimiento.fecha_operacion }}</td>
+                    <td>
+                        {% if movimiento.tipo == "deposito" %}
+                            <span class="badge text-bg-success">Depósito</span>
+                        {% elif movimiento.tipo == "retiro" %}
+                            <span class="badge text-bg-danger">Retiro</span>
+                        {% else %}
+                            <span class="badge text-bg-info">Transferencia</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ movimiento.cliente or "No disponible" }}</td>
+                    <td>{{ movimiento.cuenta_origen or "—" }}</td>
+                    <td>{{ movimiento.cuenta_destino or "—" }}</td>
+                    <td class="fw-semibold">
+                        {{ movimiento.moneda }}
+                        {{ "%.2f"|format(movimiento.importe) }}
+                    </td>
+                    <td>{{ movimiento.concepto or "—" }}</td>
+                    <td><small>{{ movimiento.referencia }}</small></td>
+
+
+<td>
+    {% if movimiento.reversa_de_id %}
+        <span class="badge text-bg-secondary">
+            Reversión
+        </span>
+        <small class="d-block text-muted">
+            Del movimiento #{{ movimiento.reversa_de_id }}
+        </small>
+    {% elif movimiento.tiene_reversion %}
+        <span class="badge text-bg-warning">
+            Revertido
+        </span>
+    {% else %}
+        <span class="badge text-bg-success">
+            Vigente
+        </span>
+    {% endif %}
+</td>
+
+
+</tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="text-secondary mb-0">
+        Todavía no hay movimientos registrados.
+    </p>
+    {% endif %}
+</div>
+
+<a href="{{ url_for('admin_dashboard') }}"
+   class="btn btn-outline-secondary mt-3">
+    Volver al panel
+</a>
+{% endblock %}

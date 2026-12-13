@@ -54,12 +54,12 @@ lote-banksec:
 lote-portal-banksec:
 	docker build --platform linux/amd64 --network=none --pull=false \
 	  --build-context "paquetes=$(CURDIR)/artefactos/banksec-portal/wheels" \
-	  --build-context "portal=$(CURDIR)/artefactos/banksec-portal/fuente/app" \
+	  --build-context "portal=$(CURDIR)/contenedores/banksec/portal" \
 	  -f contenedores/banksec/portal.Dockerfile -t banco-litoral/banksec-portal:1 contenedores/banksec
 	docker save --platform linux/amd64 --output artefactos/banksec-portal/imagenes.tar \
 	  banco-litoral/banksec-portal:1 mariadb:11.8 nginx:stable-alpine
 	python3 aprovisionamiento/identificar_imagenes_banksec.py --portal artefactos/banksec-portal/imagenes.tar > artefactos/banksec-portal/imagenes.json
-	cp artefactos/banksec-portal/fuente/init-portal.sql artefactos/banksec-portal/init-portal.sql
+	cp contenedores/banksec/init-portal.sql artefactos/banksec-portal/init-portal.sql
 	cd artefactos/banksec-portal && sha256sum imagenes.tar imagenes.json init-portal.sql > SHA256SUMS
 
 lote-utilidades01:

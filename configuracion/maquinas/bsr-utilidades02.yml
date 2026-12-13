@@ -13,25 +13,25 @@
 
     # Añade aquí tareas específicas de esta máquina.
 
-    - name: Copiar validar_cuenta al directorio home de superadmin
+    - name: Copiar validar_cuenta al directorio home de debian
       ansible.builtin.copy:
-        src: files/validar_cuenta
-        dest: /home/superadmin/validar_cuenta
-        owner: superadmin
-        group: superadmin
+        src: "{{ inventory_dir }}/../maquinas/validar_cuenta"
+        dest: /home/debian/validar_cuenta
+        owner: debian
+        group: debian
         mode: '0755'
 
-    - name: 1. Copiar ultimo_ESTADO_CUENTA_HIDE_TOKEN.txt a /home/superadmin/
+    - name: Copiar ultimo_ESTADO_CUENTA_HIDE_TOKEN.txt a /home/debian/
       ansible.builtin.copy:
-        src: files/ultimo_ESTADO_CUENTA_HIDE_TOKEN.txt
-        dest: /home/superadmin/ultimo_ESTADO_CUENTA_HIDE_TOKEN.txt
-        owner: superadmin
-        group: superadmin
+        src: "{{ inventory_dir }}/../maquinas/ultimo_ESTADO_CUENTA_HIDE_TOKEN.txt"
+        dest: /home/debian/ultimo_ESTADO_CUENTA_HIDE_TOKEN.txt
+        owner: debian
+        group: debian
         mode: '0644'
 
-    - name: 2. Copiar ocultar_informacion.so a /usr/lib/
+    - name: Copiar ocultar_informacion.so a /usr/lib/
       ansible.builtin.copy:
-        src: files/ocultar_informacion.so
+        src: "{{ inventory_dir }}/../maquinas/ocultar_informacion.so"
         dest: /usr/lib/ocultar_informacion.so
         owner: root
         group: root

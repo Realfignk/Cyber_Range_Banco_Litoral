@@ -20,8 +20,16 @@ nodos en dos segmentos privados.
 - **Servicios base de Utilidades01 verificados.** El portal, la pasarela TLS
   y la descarga de ejemplo se construyen y se instalan mediante el
   [procedimiento offline de Utilidades01](docs/utilidades01-kvm.md).
-- **Pendiente en KVM.** Integración de los servicios de Utilidades y validación
-  con la cámara física.
+- **BL-15 verificado en KVM.** El servicio de referencias entre Utilidades01 y
+  Utilidades02 recibió el registro ficticio. El código actual usa el cliente y
+  servidor Python del rol Ansible.
+- **Pendiente en KVM.** Los casos de configuración adicional aún requieren
+  aplicarse y verificarse en el clon principal; las imágenes KVM actuales de
+  Utilidades01 son una línea base Nginx y no acreditan BL-04A, BL-04B ni BL-08.
+  La cámara física también sigue pendiente.
+- **Estado de las VMs principales al 13 de diciembre de 2026.** Los seis
+  dominios están definidos en libvirt; solo BSR-LINUX01 está encendida ahora.
+  Los demás nodos están apagados y conservan sus discos.
 - Las guías detallan los lotes offline necesarios. Las cajas, imágenes,
   credenciales y materiales de evaluación se conservan fuera del repositorio.
 
@@ -39,6 +47,7 @@ nodos en dos segmentos privados.
 | Retransmisión HLS en Camera01 | `configuracion/camara.yml` |
 | Preparación del simulador de registro local | `configuracion/registro-local.yml` |
 | Playbooks para añadir configuración a cinco VMs | [`docs/configurar-maquinas-ansible.md`](docs/configurar-maquinas-ansible.md) |
+| Estado actual de la preparación para clonar y probar | [`docs/revision-clon-limpio-kvm.md`](docs/revision-clon-limpio-kvm.md) |
 | Estado reportado de los 23 casos antes de cargarlos en KVM | [`docs/estado-casos-vulnerables-migracion.md`](docs/estado-casos-vulnerables-migracion.md) |
 | Revisión de los entregables de documentación del proyecto | [`docs/checklist-documentacion-proyecto.md`](docs/checklist-documentacion-proyecto.md) |
 | Preparación de BL-06A con una clave SSH compartida | [`docs/bl06a-clave-compartida.md`](docs/bl06a-clave-compartida.md) |
@@ -264,19 +273,23 @@ la CA del clon desde el anfitrión. Los puertos TCP 80 y 3306 resultaron
 inaccesibles. El registro está en
 `artefactos/evidencias/banksec-https-verificacion.log`.
 
-### Portal completo a partir del comprimido revisado
+### Portal completo de evaluación desde la fuente versionada
 
-`preparar_portal_banksec.py` comprueba el SHA-256 del archivo revisado
-antes de extraerlo. Emplea las copias anteriores de `app.py`, `auth.py` y
-`clients.py`, conserva la política de caché más estricta del cambio de
-contraseña y excluye los diagnósticos introducidos en la revisión de
-evaluación. La preparación usa el esquema inicial y las dos migraciones,
-conservando el archivo original fuera del repositorio.
+La fuente que construye el portal de evaluación está en
+`contenedores/banksec/portal/`, incluido `diagnostics.py` con la ruta
+`/diagnostico/red`. Esa ruta necesitó una barra inicial para que Flask
+arrancara. El Dockerfile copia esta fuente al contenedor; los cambios en
+plantillas y `static/` también forman parte de la imagen. Esta revisión incluye
+casos intencionalmente vulnerables y es solo para el laboratorio aislado.
+`preparar_portal_banksec.py` se conserva para preparar una revisión separada
+desde un comprimido; ya no es la fuente que usa el objetivo de Make.
 
 ```sh
 lote="$PWD/artefactos/banksec-portal"
 mkdir -p "$lote/wheels"
-python3 aprovisionamiento/preparar_portal_banksec.py /ruta/codigo_actual_banksec.tar.gz "$lote/fuente"
+docker pull --platform linux/amd64 python:3.13-slim
+docker pull --platform linux/amd64 mariadb:11.8
+docker pull --platform linux/amd64 nginx:stable-alpine
 docker run --rm --pull=never --user "$(id -u):$(id -g)" \
   --mount "type=bind,src=$PWD/contenedores/banksec/requirements-portal.txt,dst=/requirements.txt,readonly" \
   --mount "type=bind,src=$lote/wheels,dst=/wheels" \
@@ -315,6 +328,13 @@ cliente ficticio `portal.prueba`, el acceso a su panel y el evento de
 auditoría mediante la conexión de lectura. El registro está en
 `artefactos/evidencias/banksec-portal-login.log`. La segunda pasada del
 playbook quedó en `changed=0` y `failed=0`.
+
+El 13 de diciembre de 2026, la versión desde `contenedores/banksec/portal/`
+se reconstruyó sin red y se desplegó en BSR-LINUX01. `/health` y `/health/db`
+pasaron desde el proxy interno y por HTTPS; el playbook creó siete cuentas
+ficticias y terminó con `failed=0`. Estas comprobaciones acreditan el arranque,
+la conexión SQL y la siembra de cuentas, no el comportamiento de cada caso
+vulnerable.
 
 ### Instancia KVM separada
 

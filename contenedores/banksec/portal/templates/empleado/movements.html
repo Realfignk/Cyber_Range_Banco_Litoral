@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% block title %}Movimientos bancarios | Banco Litoral{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+    <div>
+        <h2>Movimientos bancarios</h2>
+        <p class="text-secondary mb-0">
+            Consulta y registro de operaciones bancarias.
+        </p>
+    </div>
+
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ url_for('movements.register_movement', tipo='deposito') }}"
+           class="btn btn-success">
+            Registrar depósito
+        </a>
+
+        <a href="{{ url_for('movements.register_movement', tipo='retiro') }}"
+           class="btn btn-danger">
+            Registrar retiro
+        </a>
+
+        <a href="{{ url_for('movements.register_transfer') }}"
+           class="btn btn-primary">
+            Registrar transferencia
+        </a>
+    </div>
+</div>
+
+<div class="card p-4">
+    {% if movimientos %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Tipo</th>
+                    <th>Cliente</th>
+                    <th>Cuenta origen</th>
+                    <th>Cuenta destino</th>
+                    <th>Importe</th>
+                    <th>Concepto</th>
+                    <th>Referencia</th>
+		    <th>Estado / Acción</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for movimiento in movimientos %}
+                <tr>
+                    <td>{{ movimiento.fecha_operacion }}</td>
+                    <td>
+                        {% if movimiento.tipo == "deposito" %}
+                            <span class="badge text-bg-success">Depósito</span>
+                        {% elif movimiento.tipo == "retiro" %}
+                            <span class="badge text-bg-danger">Retiro</span>
+                        {% else %}
+                            <span class="badge text-bg-info">Transferencia</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ movimiento.cliente or "No disponible" }}</td>
+                    <td>{{ movimiento.cuenta_origen or "—" }}</td>
+                    <td>{{ movimiento.cuenta_destino or "—" }}</td>
+                    <td class="fw-semibold">
+                        {{ movimiento.moneda }}
+                        {{ "%.2f"|format(movimiento.importe) }}
+                    </td>
+                    <td>{{ movimiento.concepto or "—" }}</td>
+                    <td><small>{{ movimiento.referencia }}</small></td>
+
+
+<td>
+    {% if movimiento.reversa_de_id is not none %}
+        <span class="badge text-bg-info">
+            Reversión
+        </span>
+        <small class="d-block text-secondary">
+            Movimiento #{{ movimiento.reversa_de_id }}
+        </small>
+
+    {% elif movimiento.tiene_reversion %}
+        <span class="badge text-bg-secondary">
+            Revertido
+        </span>
+
+    {% else %}
+        <form
+            method="POST"
+            action="{{ url_for(
+                'movements.reverse_movement',
+                movimiento_id=movimiento.id
+            ) }}"
+            data-confirm="¿Confirmas la reversión de este movimiento? Esta operación generará un nuevo movimiento compensatorio."
+        >
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="{{ csrf_token() }}"
+            >
+
+            <button
+                type="submit"
+                class="btn btn-outline-danger btn-sm"
+            >
+                Revertir
+            </button>
+        </form>
+    {% endif %}
+</td>
+
+
+
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="text-secondary mb-0">
+        Todavía no hay movimientos registrados.
+    </p>
+    {% endif %}
+</div>
+
+<a href="{{ url_for('empleado_dashboard') }}"
+   class="btn btn-outline-secondary mt-3">
+    Volver al panel
+</a>
+{% endblock %}

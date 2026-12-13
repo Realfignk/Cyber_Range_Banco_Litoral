@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Mis cuentas | Banco Litoral{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2>Mis cuentas bancarias</h2>
+    <p class="text-secondary">
+        Consulta tus cuentas y saldos registrados en Banco Litoral.
+    </p>
+</div>
+
+<div class="row g-4">
+    {% for cuenta in cuentas %}
+    <div class="col-md-6">
+        <div class="card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-start mb-3">
+                <h5 class="mb-0">{{ cuenta.tipo|capitalize }}</h5>
+                {% if cuenta.estado == "activa" %}
+                    <span class="badge text-bg-success">Activa</span>
+                {% elif cuenta.estado == "bloqueada" %}
+                    <span class="badge text-bg-warning">Bloqueada</span>
+                {% else %}
+                    <span class="badge text-bg-secondary">Cerrada</span>
+                {% endif %}
+            </div>
+
+            <p class="text-secondary mb-1">Número de cuenta</p>
+            <p class="fw-semibold">{{ cuenta.numero_cuenta }}</p>
+
+            <p class="text-secondary mb-1">Saldo disponible registrado</p>
+            <h3>{{ cuenta.moneda }} {{ "%.2f"|format(cuenta.saldo) }}</h3>
+        </div>
+    </div>
+    {% else %}
+    <div class="col-12">
+        <div class="card p-4">
+            <p class="text-secondary mb-0">
+                Todavía no tienes cuentas bancarias registradas.
+                Si necesitas abrir una, solicita asistencia al personal del banco.
+            </p>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<a href="{{ url_for('cliente_dashboard') }}" class="btn btn-outline-secondary mt-4">
+    Volver al panel
+</a>
+{% endblock %}
