@@ -12,7 +12,7 @@ CAMARA_EXTRA_VARS = $(if $(wildcard $(CAMARA_CONFIG)),-e @$(CAMARA_CONFIG),)
 VAGRANT_WINDOWS_ENV = BANCO_VAGRANT_PERFIL=windows VAGRANT_DEFAULT_PROVIDER=libvirt
 VAGRANT_BASE_ENV = BANCO_VAGRANT_PERFIL=base VAGRANT_DEFAULT_PROVIDER=libvirt
 
-.PHONY: validar redes-xml redes preflight preflight-utilidades01 preflight-camera up up-linux01 up-windows01 up-security01 up-utilidades01 up-utilidades02 up-camera01 down down-linux01 down-windows01 down-security01 down-utilidades01 down-utilidades02 down-camera01 stop nfs-lote lote-banksec lote-portal-banksec lote-utilidades01 red-evaluacion-xml validar-evaluacion
+.PHONY: validar redes-xml redes preflight preflight-utilidades01 preflight-camera up up-sin-camara up-linux01 up-windows01 up-security01 up-utilidades01 up-utilidades02 up-camera01 down down-linux01 down-windows01 down-security01 down-utilidades01 down-utilidades02 down-camera01 stop nfs-lote lote-banksec lote-portal-banksec lote-utilidades01 red-evaluacion-xml validar-evaluacion
 validar:
 	python3 aprovisionamiento/validar_redes.py
 	ansible-playbook -i $(INVENTARIO) configuracion/site.yml --syntax-check
@@ -104,12 +104,15 @@ preflight:
 	test -s artefactos/utilidades01-base/imagenes.tar
 
 up: redes preflight preflight-utilidades01 preflight-camera
+	$(MAKE) up-sin-camara
+	$(MAKE) up-camera01
+
+up-sin-camara: redes preflight preflight-utilidades01
 	$(MAKE) up-windows01
 	$(MAKE) up-linux01
 	$(MAKE) up-security01
 	$(MAKE) up-utilidades01
 	$(MAKE) up-utilidades02
-	$(MAKE) up-camera01
 
 up-linux01: redes
 	test -r "$(BANCO_PILOTO_ISO)"

@@ -118,8 +118,9 @@ La plantilla de cámara puede permanecer con `camara_habilitada: false` hasta
 la prueba física, pero el aprovisionamiento de Camera01 aún exige el binario,
 su hash y el archivo local. Como `make up` incluye Camera01, esos tres
 requisitos deben estar preparados para ejecutar el objetivo general. Mientras
-se completa la cámara, se pueden desplegar las otras VMs individualmente con
-sus objetivos `make up-<vm>`.
+se completa BL-16, `make up-sin-camara` levanta Windows01, Linux01, Security01
+y ambas VMs de Utilidades en serie sin iniciar Camera01. También puedes usar
+los objetivos individuales `make up-<vm>`.
 
 Después de preparar cada insumo, ejecuta sus `sha256sum --check` según su guía.
 No ejecutes `make up` hasta que las cajas estén registradas, las dos redes

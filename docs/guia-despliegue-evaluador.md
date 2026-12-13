@@ -158,11 +158,15 @@ playbooks.
 ```sh
 make preflight
 make preflight-utilidades01
+# Rango sin BL-16 mientras se preparan MediaMTX y las credenciales de cámara
+make up-sin-camara
+# Rango completo, incluida Camera01
 make up
 ```
 
-El rango suma 9 GiB de RAM. `make up` inicia en serie Windows, Linux, Security,
-Utilidades01, Utilidades02 y Camera01; verifica que el anfitrión tenga memoria
+El rango suma 9 GiB de RAM. `make up-sin-camara` inicia en serie Windows,
+Linux, Security, Utilidades01 y Utilidades02. `make up` añade Camera01 al
+final; verifica que el anfitrión tenga memoria
 para mantener encendidas las VMs previas mientras crea las siguientes. Cada
 objetivo individual, como `make up-security01`, inicia y aprovisiona solo ese
 nodo. Para Camera01, `BANCO_CAMERA_BRIDGE=<dispositivo>` añade el segundo
