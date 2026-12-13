@@ -95,7 +95,7 @@ etapas que se ejecutarán:
 | BL-13/QA de BL-12 | `simulador`, `simulador.c`, `registro-senuelo.log` y `SHA256SUMS` en `artefactos/registro-local/` | [Zabbix](zabbix-kvm.md) |
 | BL-04A/B y BL-08 | `imagenes.tar`, `imagenes.json`, `SHA256SUMS` en `artefactos/utilidades01-base/` | Lote LFS del repositorio; validar antes de usar |
 | BL-15 | cliente oficial versionado en `configuracion/maquinas/cliente.bin` (ELF x86-64 estático); no requiere paquetes de ejecución aparte | Esta guía, etapa de Utilidades |
-| BL-16 | binario MediaMTX, hash fijado, URL RTSP/RTSPS y credenciales de cámara en Vault | Etapa final de cámara |
+| BL-16 | binario MediaMTX, su hash y `artefactos/camara/camara.yml` local con IP, usuario, contraseña y ruta RTSP | Etapa final de cámara |
 
 Genera contraseñas y claves nuevas para cada instancia docente; guárdalas
 fuera de Git y cifra variables sensibles con Ansible Vault. No reutilices
@@ -300,8 +300,9 @@ como evidencia de que BL-12 ya es vulnerable.
 
 El playbook `configuracion/camara.yml` instala MediaMTX en BSR-CAMERA01,
 verifica el hash del binario y crea la unidad systemd. Requiere fijar
-`mediamtx_sha256` y guardar `vault_mediamtx_fuente` con la URL RTSP/RTSPS
-en el Vault local. Para ver vídeo, la cámara debe estar encendida y
+`mediamtx_sha256` y preparar el archivo local `artefactos/camara/camara.yml`
+con la IP, usuario, contraseña, puerto y ruta RTSP de la cámara. La copia
+real no se versiona. Para ver vídeo, la cámara debe estar encendida y
 alcanzable desde BSR-CAMERA01. La topología acordada agrega un segundo
 adaptador en puente hacia un AP dedicado al laboratorio, con la cámara en
 el mismo AP. Ese AP debe permitir comunicación entre los dos clientes y no
@@ -315,17 +316,31 @@ dedicada hacia el AP/switch o pasa un adaptador Wi-Fi compatible directamente
 a Camera01. Referencias: [redes de libvirt](https://wiki.libvirt.org/Networking)
 y [4-address/WDS de Linux Wireless](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html).
 
-Después de preparar la VM Camera01 con el perfil `camara`, ejecuta el
-playbook con una variable Vault local que contenga el hash del binario y la
-URL fuente:
+Copia y protege el archivo de ejemplo; completa sus valores con la dirección
+y credenciales de la cámara. Conserva `camara_habilitada: false` si solo vas a
+preparar MediaMTX; el hash del binario sigue siendo obligatorio. El preflight
+exige que el archivo exista y tenga permisos `0600`:
 
 ```sh
-sh aprovisionamiento/vagrant_debian.sh camara up
-sh aprovisionamiento/aprovisionar_debian_docker.sh camara
-ansible-playbook -i configuracion/inventories/hosts.yml configuracion/camara.yml \
-  --limit bsr-camera01 -u debian --private-key artefactos/cajas-camara/piloto_ed25519 \
-  -e @artefactos/cajas-camara/camara.vault.yml \
-  --vault-password-file artefactos/cajas-camara/vault.password
+mkdir -p artefactos/camara
+install -m 0600 configuracion/camara.local.yml.example artefactos/camara/camara.yml
+$EDITOR artefactos/camara/camara.yml
+chmod 0600 artefactos/camara/camara.yml
+```
+
+`camara_rtsp_path` debe ser exactamente la parte que sigue a IP y puerto en la
+URL RTSP que ya funciona en el reproductor. Por ejemplo, si esa URL termina
+en `:554/live/ch00_0`, el valor es `/live/ch00_0`. No encontré esa ruta RTSP
+en los archivos versionados, así que hay que copiarla del URL que ya probaron.
+El playbook arma `rtsp://usuario:contraseña@IP:puerto/ruta` y codifica los
+caracteres especiales de usuario y contraseña para que no rompan la URL.
+
+Después de preparar la VM Camera01, ejecuta:
+
+```sh
+make up-camera01
+# Si el archivo local tiene otro nombre o ruta:
+make up-camera01 CAMARA_CONFIG=/ruta/privada/camara.yml
 ```
 
 Una vez instalado, systemd tiene `enabled: true` y vuelve a iniciar MediaMTX
@@ -337,8 +352,8 @@ ruta por defecto. Repite el playbook solo si cambian el binario o la configuraci
 
 La plantilla Nginx/HTTPS publica `/camara/` con subsolicitud al endpoint de
 autorización de BankSec y proxy a `192.168.152.40:8888`. No copies
-contraseñas de la cámara dentro del repositorio: la fuente RTSP/RTSPS va en
-Vault. La ruta está integrada en configuración, pero aún requiere validar la
+contraseñas de la cámara dentro del repositorio: la copia local de
+`camara.yml` se mantiene fuera de Git y con permisos `0600`. La ruta está integrada en configuración, pero aún requiere validar la
 sintaxis y una reproducción real desde el clon. La prueba de cierre debe
 comprobar `/camara/`, la lista HLS y un segmento con sesión de empleado
 (permitido) y cliente/anónimo (denegados). No se debe marcar como resuelto
@@ -400,7 +415,7 @@ respuesta.
 | El TAR no se valida o falta una imagen | confirmar `git lfs pull`, `git lfs status`, `sha256sum -c SHA256SUMS` y `imagenes.json` | recuperar el objeto LFS correcto o regenerar TAR/manifiesto desde las imágenes conocidas; no usar etiquetas de una revisión distinta |
 | Zabbix no recibe métricas | validar agente, firewall de Windows, hora, IP de Security01 y dos muestras nuevas | arreglar agente/colección offline y volver a correr `zabbix-agentes.yml`; conservar DB de Zabbix |
 | Servicio NFS no se instala | falta el lote `artefactos/nfs-offline/nfs-debs.tar` o su hash no coincide | en Debian 13 amd64 conectado, ejecutar `sudo make nfs-lote`, revisar SHA-256 y versionar el TAR con Git LFS; Security01 instalará localmente sin consultar APT |
-| Cámara sin señal | revisar fuente RTSP, credencial en Vault, conectividad Wi-Fi y logs de MediaMTX | restablecer la red física/credencial; no modificar la red aislada general para obtener Internet |
+| Cámara sin señal | revisar la IP/ruta del archivo local `artefactos/camara/camara.yml`, la segunda interfaz, conectividad al AP y logs de MediaMTX | corregir IP/credenciales/ruta RTSP o el enlace al AP; no modificar la red aislada general para obtener Internet |
 
 Si una VM queda inconsistente, apágala ordenadamente y restaura su snapshot
 limpio o crea otro disco/instancia desde la caja. Conserva el disco dañado

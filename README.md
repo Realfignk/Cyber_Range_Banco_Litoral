@@ -5,9 +5,9 @@ KVM/libvirt, con Vagrant, Ansible y Docker Compose. El inventario define seis
 nodos en dos segmentos privados. BL-16 tendrá un segundo adaptador de
 Camera01 en puente hacia un AP dedicado, separado de esos segmentos.
 
-El objetivo final es que `make up` arranque y aprovisione las seis VMs; los
+`make up` arranca y aprovisiona las seis VMs; los
 objetivos `make up-linux01`, `make up-windows01`, `make up-security01`,
-`make up-utilidades01`, `make up-utilidades02` y `make up-camera01` permitirán
+`make up-utilidades01`, `make up-utilidades02` y `make up-camera01` permiten
 iniciar y aprovisionar una VM individual. `make stop` detiene el rango sin
 borrar discos; `make down` destruye las seis VMs y sus discos. También hay
 objetivos `make down-<vm>` para retirar una sola VM. La automatización está
@@ -379,7 +379,7 @@ se conserva fuera del flujo de aprovisionamiento.
 | 1. Cajas y redes | Cajas limpias Debian 13 y Windows Server 2025 para libvirt. Vagrant define primero una Debian y después se integran los demás nodos. | Confirmar el adaptador, el aislamiento y el acceso por SSH. Añadir Windows y validar WinRM HTTPS. |
 | 2. Identidad y datos | Ansible configura AD y DNS en Windows, cuentas ficticias, identidad de los nodos y certificados de laboratorio. | Consultar DNS desde Linux y comprobar una sesión de prueba autorizada. |
 | 3. Servicios base | Ansible prepara Docker y Compose. El portal Banco Litoral se construye desde el Dockerfile de la línea base aprobada y MariaDB parte de datos ficticios. Añadir Zabbix y publicar OSINT y el correo simulado. | Cotejar la revisión y ejecutar las pruebas de HTTPS, login, auditoría, métricas y OSINT. |
-| 4. Cámara y Utilidades | Generar la configuración de MediaMTX y obtener sus credenciales desde Vault. Configurar el servicio de referencias con cliente en Utilidades01 y servidor systemd en Utilidades02, ambos con datos ficticios y en el segmento privado. | Verificar HLS y permisos en el portal. Documentar la reproducción una vez conectada la cámara. Cotejar el intercambio de referencias en su segmento. |
+| 4. Cámara y Utilidades | Generar la configuración de MediaMTX desde el archivo local con los datos de cámara. Configurar el servicio de referencias con cliente en Utilidades01 y servidor systemd en Utilidades02, ambos con datos ficticios y en el segmento privado. | Verificar HLS y permisos en el portal. Documentar la reproducción una vez conectada la cámara. Cotejar el intercambio de referencias en su segmento. |
 | 5. Entrega reproducible | Publicar el código y un manifiesto versionado. Preparar cajas, imágenes base, paquetes y colecciones de Ansible para una instalación sin Internet en las VMs. | Desde un clon nuevo, levantar, verificar, repetir Ansible y retirar solo las instancias de prueba. Validar cada hipervisor antes de ofrecerlo al docente. |
 
 `make up` levanta y configura las seis VMs en orden. Cada nodo tiene un
@@ -467,14 +467,11 @@ de rutas por defecto IPv4 e IPv6.
 |---|---|---|
 | `configuracion/osint.yml` | Apache instalado con los paquetes offline. Depositar la ficha PDF, el correo EML, el índice y el bundle en `artefactos/osint/` con sus nombres originales. | Publica los cuatro originales y el panel de comunicados en `/osint/`. Descarga cada archivo desde el anfitrión y compara su SHA-256 con el manifiesto del playbook. |
 | `configuracion/nfs-bl06b.yml` | Lote de `nfs-kernel-server` y dependencias en `artefactos/nfs-offline/nfs-debs.tar`, preparado con `sudo make nfs-lote` en Debian 13 amd64; SHA-256 en `SHA256SUMS`. | Instala NFS sin consultar APT en Security01 y configura el export de BL-06B. |
-| `configuracion/camara.yml` | Binario Linux de MediaMTX 1.22.1 para la arquitectura de Camera01 en `artefactos/mediamtx/mediamtx`. Proporcionar `mediamtx_sha256` con la suma del binario validado. La variable opcional `vault_mediamtx_fuente` recibe la URL RTSP desde Ansible Vault. | Instala y habilita el servicio. HLS escucha en la IP de Camera01 y autoriza lectura desde Linux01. La reproducción se verifica con la cámara conectada y el proxy del portal configurado. |
+| `configuracion/camara.yml` | Binario MediaMTX en `artefactos/mediamtx/mediamtx` y archivo privado `artefactos/camara/camara.yml` con su hash y los datos RTSP; modo `0600`. | Instala y habilita el servicio. HLS escucha en la IP de Camera01 y autoriza lectura desde Linux01. La reproducción se verifica con la cámara conectada y el proxy del portal configurado. |
 | `configuracion/registro-local.yml` | Preparar el [lote de BL-13](docs/zabbix-kvm.md#comprobaciones-defensivas-de-bl-12-y-bl-13) en `artefactos/registro-local/`. | Instala en Utilidades02 el simulador, el señuelo y su manifiesto verificado. En Security01, `configuracion/qa-bl12-bl13.yml` comprueba la detección y el control defensivo de disponibilidad. |
 
 La mayoría de `artefactos/` se mantiene fuera de Git; se versionan únicamente los lotes que se indican de forma explícita en Git LFS. El material OSINT y
-la simulación se obtienen del paquete privado de entrega. La URL de la
-cámara se guarda en un archivo Vault fuera del repositorio, por ejemplo
-`configuracion/vault.yml`. Puede omitirse para preparar MediaMTX antes de
-conectar el hardware.
+la simulación se obtienen del paquete privado de entrega. La IP y las credenciales de la cámara se guardan en `artefactos/camara/camara.yml`, fuera de Git y con modo `0600`. Para preparar MediaMTX antes de conectar el hardware, deja `camara_habilitada: false` en ese archivo; el hash del binario sigue siendo obligatorio.
 
 El panel OSINT de KVM está en `http://192.168.152.30/osint/` y no requiere
 inicio de sesión dentro de la red de Operación. La página muestra la IP

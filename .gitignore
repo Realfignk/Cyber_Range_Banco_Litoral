@@ -22,6 +22,7 @@
 __pycache__/
 .vault_pass
 configuracion/vault.yml
+artefactos/camara/camara.yml
 configuracion/inventories/local/
 artefactos/
 !artefactos/

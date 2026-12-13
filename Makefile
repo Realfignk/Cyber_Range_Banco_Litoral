@@ -6,11 +6,13 @@ BANCO_PILOTO_ISO ?= $(CURDIR)/artefactos/cajas/piloto-cidata-agente.iso
 VAGRANT ?= vagrant
 ANSIBLE_PLAYBOOK ?= ansible-playbook
 ANSIBLE_OPTS ?=
+CAMARA_CONFIG ?= artefactos/camara/camara.yml
+CAMARA_EXTRA_VARS = $(if $(wildcard $(CAMARA_CONFIG)),-e @$(CAMARA_CONFIG),)
 
 VAGRANT_WINDOWS_ENV = BANCO_VAGRANT_PERFIL=windows VAGRANT_DEFAULT_PROVIDER=libvirt
 VAGRANT_BASE_ENV = BANCO_VAGRANT_PERFIL=base VAGRANT_DEFAULT_PROVIDER=libvirt
 
-.PHONY: validar redes-xml redes preflight preflight-utilidades01 up up-linux01 up-windows01 up-security01 up-utilidades01 up-utilidades02 up-camera01 down down-linux01 down-windows01 down-security01 down-utilidades01 down-utilidades02 down-camera01 stop nfs-lote lote-banksec lote-portal-banksec lote-utilidades01 red-evaluacion-xml validar-evaluacion
+.PHONY: validar redes-xml redes preflight preflight-utilidades01 preflight-camera up up-linux01 up-windows01 up-security01 up-utilidades01 up-utilidades02 up-camera01 down down-linux01 down-windows01 down-security01 down-utilidades01 down-utilidades02 down-camera01 stop nfs-lote lote-banksec lote-portal-banksec lote-utilidades01 red-evaluacion-xml validar-evaluacion
 validar:
 	python3 aprovisionamiento/validar_redes.py
 	ansible-playbook -i $(INVENTARIO) configuracion/site.yml --syntax-check
@@ -101,7 +103,7 @@ preflight:
 	(cd artefactos/nfs-offline && sha256sum --strict -c SHA256SUMS)
 	test -s artefactos/utilidades01-base/imagenes.tar
 
-up: redes preflight preflight-utilidades01
+up: redes preflight preflight-utilidades01 preflight-camera
 	$(MAKE) up-windows01
 	$(MAKE) up-linux01
 	$(MAKE) up-security01
@@ -139,12 +141,12 @@ up-utilidades02: redes
 	sh aprovisionamiento/aprovisionar_debian_docker.sh utilidades02
 	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-utilidades02.yml --limit bsr-utilidades02 $(ANSIBLE_OPTS)
 
-up-camera01: redes
+up-camera01: redes preflight-camera
 	sh aprovisionamiento/vagrant_debian.sh camara preparar
 	sh aprovisionamiento/vagrant_debian.sh camara validate
 	sh aprovisionamiento/vagrant_debian.sh camara up
 	sh aprovisionamiento/aprovisionar_debian_docker.sh camara
-	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-camera01.yml --limit bsr-camera01 $(ANSIBLE_OPTS)
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-camera01.yml --limit bsr-camera01 $(CAMARA_EXTRA_VARS) $(ANSIBLE_OPTS)
 
 nfs-lote:
 	sh aprovisionamiento/preparar_lote_nfs.sh
@@ -152,6 +154,10 @@ nfs-lote:
 preflight-utilidades01:
 	test -s artefactos/utilidades01-base/imagenes.tar
 	(cd artefactos/utilidades01-base && sha256sum --strict -c SHA256SUMS)
+
+preflight-camera:
+	test -s "$(CAMARA_CONFIG)" || (echo 'Falta el archivo privado de cámara. Copia configuracion/camara.local.yml.example a artefactos/camara/camara.yml y complétalo.' >&2; exit 1)
+	test "$$(stat -c %a "$(CAMARA_CONFIG)")" = 600 || (echo 'El archivo de cámara debe tener permisos 0600.' >&2; exit 1)
 
 # stop conserva VMs y discos. down es destructivo y elimina discos de las VMs.
 stop:

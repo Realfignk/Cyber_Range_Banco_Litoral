@@ -113,8 +113,9 @@ como control defensivo, no como vulnerabilidad funcional.
    adaptador Wi-Fi compatible directamente a Camera01. Fuentes: [nota de
    redes de libvirt](https://wiki.libvirt.org/Networking) y [documentación
    de 4-address/WDS de Linux Wireless](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html).
-5. Guardar URL y credenciales de la cámara en Vault; fijar el hash del binario
-   MediaMTX y ejecutar `configuracion/camara.yml`.
+5. Guardar IP, usuario, contraseña, ruta RTSP y hash en el archivo local
+   ignorado `artefactos/camara/camara.yml` con modo `0600`; ejecutar el
+   agregador `make up-camera01`.
 6. Integrar en BankSec la ruta `/camara/` con autorización de sesión y proxy
    HLS. Confirmar empleado autorizado, cliente denegado, anónimo denegado,
    lista HLS y segmento real.

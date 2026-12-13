@@ -5,7 +5,13 @@
   become: true
   vars:
     mediamtx_binario: "{{ playbook_dir }}/../artefactos/mediamtx/mediamtx"
-    mediamtx_fuente: "{{ vault_mediamtx_fuente | default('') }}"
+    mediamtx_fuente_armada: >-
+      {{ ('rtsp://' ~ (camara_usuario | urlencode) ~ ':' ~ (camara_contrasena | urlencode)
+          ~ '@' ~ camara_ip ~ ':' ~ (camara_puerto | default(554) | string) ~ camara_rtsp_path)
+         if (camara_habilitada | default(false) | bool and camara_ip is defined
+             and camara_usuario is defined and camara_contrasena is defined
+             and camara_rtsp_path is defined) else '' }}
+    mediamtx_fuente: "{{ vault_mediamtx_fuente | default(mediamtx_fuente_armada, true) }}"
     artefactos_requeridos:
       - ruta: "{{ mediamtx_binario }}"
         sha256: "{{ mediamtx_sha256 | default('') }}"
@@ -20,6 +26,22 @@
     - name: Validar el protocolo de la fuente de vídeo
       ansible.builtin.assert:
         that: mediamtx_fuente == '' or mediamtx_fuente is match('^rtsps?://')
+      no_log: true
+    - name: Validar los datos locales de la cámara RTSP
+      ansible.builtin.assert:
+        that:
+          - camara_ip is defined
+          - camara_ip is match('^(?:[0-9]{1,3}[.]){3}[0-9]{1,3}$')
+          - (camara_usuario | default('') | length) > 0
+          - (camara_contrasena | default('') | length) > 0
+          - camara_rtsp_path is defined
+          - camara_rtsp_path is match('^/')
+          - (camara_puerto | default(554) | int) > 0
+          - (camara_puerto | default(554) | int) < 65536
+        fail_msg: >-
+          La cámara está habilitada, pero faltan IP, usuario, contraseña o ruta RTSP
+          válidos en el archivo local pasado con -e @archivo.yml.
+      when: camara_habilitada | default(false) | bool
       no_log: true
     - ansible.builtin.import_tasks: tareas/validar_artefactos.yml
   tasks:

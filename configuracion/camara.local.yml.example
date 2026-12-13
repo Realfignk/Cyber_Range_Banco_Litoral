@@ -1,0 +1,12 @@
+# Copia este archivo a artefactos/camara/camara.yml y completa los valores.
+# No guardes la copia completada en Git.
+camara_habilitada: true
+camara_ip: "192.168.X.X"
+camara_usuario: "usuario_de_la_camara"
+camara_contrasena: "CAMBIAR_ESTA_CONTRASENA"
+camara_puerto: 554
+# Usa exactamente la ruta que ya funciona en el reproductor RTSP de la cámara.
+camara_rtsp_path: "/RUTA_RTSP_QUE_YA_FUNCIONA"
+
+# Hash SHA-256 del binario local artefactos/mediamtx/mediamtx.
+mediamtx_sha256: "REEMPLAZAR_POR_64_CARACTERES_HEXADECIMALES"
