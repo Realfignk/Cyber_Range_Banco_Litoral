@@ -385,15 +385,16 @@ se conserva fuera del flujo de aprovisionamiento.
 
 `make up` levanta y configura las seis VMs en orden. Cada nodo tiene un
 agregador Ansible `configuracion/bsr-<nodo>.yml`. `make stop` conserva los
-discos; `make down` destruye VMs y discos. Antes del despliegue completo,
-prepara `artefactos/nfs-offline/nfs-debs.tar` en Debian 13 amd64 conectado con
-`sudo make nfs-lote` y añade el TAR a Git LFS junto con su manifiesto.
+discos; `make down` destruye VMs y discos. El lote NFS ya está generado,
+verificado y versionado con Git LFS; un clon debe descargarlo con `git lfs
+pull` junto con las imágenes de Utilidades01.
 
-BL-12 se alojará como contenedor limitado en BSR-UTILIDADES02; la parte
-funcional y su imagen offline siguen pendientes. BL-13 puede reutilizarse como un artefacto opcional una vez
-identificada su revisión y comprobado que trabaja con datos ficticios en un
-entorno sin salida de red. El expediente privado conserva la evidencia y
-la restauración de los casos intencionales.
+BL-12 se plantea como contenedor aislado y limitado en BSR-UTILIDADES02; falta
+cerrar el artefacto funcional y capturar evidencia de degradación controlada
+y recuperación. BL-13 tiene un simulador benigno en los artefactos locales,
+pero esos materiales deben prepararse aparte al crear un clon nuevo. El
+expediente privado conserva la evidencia y la restauración de los casos
+intencionales.
 
 Git contiene código, plantillas y parámetros de ejemplo. Las credenciales,
 cajas y artefactos se gestionan fuera del repositorio. Cada artefacto de
