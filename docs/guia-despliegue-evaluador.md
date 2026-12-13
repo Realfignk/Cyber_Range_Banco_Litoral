@@ -414,7 +414,7 @@ respuesta.
 | IP del puente Docker falta o `/health` devuelve 502 | `docker compose ps`, `docker network inspect`, logs de `app`, `nginx` y MariaDB | confirmar IP/puente actual, salud de DB y redes; reiniciar solo servicio/red requerida y repetir health; preservar el volumen MariaDB |
 | El TAR no se valida o falta una imagen | confirmar `git lfs pull`, `git lfs status`, `sha256sum -c SHA256SUMS` y `imagenes.json` | recuperar el objeto LFS correcto o regenerar TAR/manifiesto desde las imágenes conocidas; no usar etiquetas de una revisión distinta |
 | Zabbix no recibe métricas | validar agente, firewall de Windows, hora, IP de Security01 y dos muestras nuevas | arreglar agente/colección offline y volver a correr `zabbix-agentes.yml`; conservar DB de Zabbix |
-| Servicio NFS no se instala | falta el lote `artefactos/nfs-offline/nfs-debs.tar` o su hash no coincide | en Debian 13 amd64 conectado, ejecutar `sudo make nfs-lote`, revisar SHA-256 y versionar el TAR con Git LFS; Security01 instalará localmente sin consultar APT |
+| Servicio NFS no se instala | falta el lote `artefactos/nfs-offline/nfs-debs.tar` o su hash no coincide | actualizar `artefactos/zabbix-offline/security.status` desde Security01, ejecutar `sudo make nfs-lote`, revisar SHA-256 y versionar el TAR con Git LFS; Security01 instalará localmente sin consultar APT |
 | Cámara sin señal | revisar la IP/ruta del archivo local `artefactos/camara/camara.yml`, la segunda interfaz, conectividad al AP y logs de MediaMTX | corregir IP/credenciales/ruta RTSP o el enlace al AP; no modificar la red aislada general para obtener Internet |
 
 Si una VM queda inconsistente, apágala ordenadamente y restaura su snapshot

@@ -470,6 +470,34 @@ de rutas por defecto IPv4 e IPv6.
 | `configuracion/camara.yml` | Binario MediaMTX en `artefactos/mediamtx/mediamtx` y archivo privado `artefactos/camara/camara.yml` con su hash y los datos RTSP; modo `0600`. | Instala y habilita el servicio. HLS escucha en la IP de Camera01 y autoriza lectura desde Linux01. La reproducción se verifica con la cámara conectada y el proxy del portal configurado. |
 | `configuracion/registro-local.yml` | Preparar el [lote de BL-13](docs/zabbix-kvm.md#comprobaciones-defensivas-de-bl-12-y-bl-13) en `artefactos/registro-local/`. | Instala en Utilidades02 el simulador, el señuelo y su manifiesto verificado. En Security01, `configuracion/qa-bl12-bl13.yml` comprueba la detección y el control defensivo de disponibilidad. |
 
+### Cámara: comprobar la URL y guardar credenciales
+
+Antes de aprovisionar Camera01, prueba la URL RTSP completa desde VLC en un equipo conectado a la red de la cámara: **Medio → Abrir ubicación de red**. Confirma que aparece el vídeo en vivo. No guardes ni compartas esa URL completa porque contiene credenciales.
+
+Copia `configuracion/camara.local.yml.example` a `artefactos/camara/camara.yml` y separa de la URL probada la IP, usuario, contraseña, puerto y ruta. Por ejemplo, en `rtsp://usuario:clave@192.168.1.50:554/live/ch00_0`, `camara_rtsp_path` es `/live/ch00_0`. Conserva `camara_habilitada: true`, revisa el SHA-256 local de MediaMTX y deja el archivo con modo `0600`. `make up-camera01` lo pasa a Ansible; nunca agregues la copia privada a Git.
+
+### Lote offline de NFS para BL-06B
+
+El paquete se genera contra el estado de paquetes de BSR-SECURITY01. Si necesitas renovarlo, primero actualiza `security.status` desde esa VM y luego crea y comprueba el lote:
+
+```sh
+ssh -i artefactos/cajas-seguridad/piloto_ed25519 debian@192.168.152.30 \
+  'sudo cat /var/lib/dpkg/status' > artefactos/zabbix-offline/security.status
+sudo make nfs-lote
+(cd artefactos/nfs-offline && sha256sum --strict -c SHA256SUMS)
+tar -tf artefactos/nfs-offline/nfs-debs.tar
+```
+
+Versiona el TAR con Git LFS y su manifiesto normal en Git:
+
+```sh
+git lfs install
+git add artefactos/nfs-offline/nfs-debs.tar artefactos/nfs-offline/SHA256SUMS
+git lfs ls-files
+git diff --cached --stat
+git commit -m "Añade lote offline de NFS"
+```
+
 La mayoría de `artefactos/` se mantiene fuera de Git; se versionan únicamente los lotes que se indican de forma explícita en Git LFS. El material OSINT y
 la simulación se obtienen del paquete privado de entrega. La IP y las credenciales de la cámara se guardan en `artefactos/camara/camara.yml`, fuera de Git y con modo `0600`. Para preparar MediaMTX antes de conectar el hardware, deja `camara_habilitada: false` en ese archivo; el hash del binario sigue siendo obligatorio.
 
