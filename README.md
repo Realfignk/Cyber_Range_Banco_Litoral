@@ -147,6 +147,7 @@ vas a iniciar existan.
 | Despliegue reproducible, verificación y recuperación para el evaluador | [`docs/guia-despliegue-evaluador.md`](docs/guia-despliegue-evaluador.md) |
 | Plan ordenado para cerrar automatización, casos y entrega | [`docs/plan-cierre-repositorio.md`](docs/plan-cierre-repositorio.md) |
 | Estado reportado de los 23 casos antes de cargarlos en KVM | [`docs/estado-casos-vulnerables-migracion.md`](docs/estado-casos-vulnerables-migracion.md) |
+| Fichas técnicas de las VMs y topología | [`docs/fichas-tecnicas-vms.md`](docs/fichas-tecnicas-vms.md) |
 | Revisión de los entregables de documentación del proyecto | [`docs/checklist-documentacion-proyecto.md`](docs/checklist-documentacion-proyecto.md) |
 | Preparación de BL-06A con una clave SSH compartida | [`docs/bl06a-clave-compartida.md`](docs/bl06a-clave-compartida.md) |
 
