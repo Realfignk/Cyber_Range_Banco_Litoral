@@ -10,6 +10,11 @@ Fecha de revisión: 13 de diciembre de 2026.
 - `python3 aprovisionamiento/validar_redes.py --libvirt`: las redes de
   Operación (`192.168.152.0/24`) y Utilidades (`192.168.153.0/24`) coinciden
   con el inventario y libvirt las marca aisladas.
+- Se descargó un clon nuevo desde GitHub y coincidió con el `main` publicado.
+  Git LFS entregó la imagen de Utilidades01 completa (435 MiB); `make validar`
+  también pasó desde ese clon.
+- `make up` desde el clon validó las redes y se detuvo antes de Vagrant porque
+  no existe `artefactos/cajas/piloto-cidata-agente.iso` en la descarga.
 - Despliegue actual de BankSec en BSR-LINUX01: `/health` y `/health/db`
   respondieron correctamente por HTTPS y desde el proxy interno. El sembrador
   creó siete cuentas ficticias y la ejecución final de Ansible terminó con
@@ -68,22 +73,25 @@ ni evidencia en el repositorio.
 
 ## Bloqueos para la prueba desde GitHub
 
-1. Los cambios locales están en un commit sin publicar; el `main` remoto sigue
-   en `3b49df7`. `git ls-remote` sí pudo consultar el remoto, pero `git push`
-   no pudo autenticarse porque no hay credenciales HTTPS disponibles en esta
-   sesión. Una descarga de GitHub no contiene todavía estos cambios.
-2. No hay un comando único para levantar las seis VMs. `make up` arranca solo
+1. El clon descargado no tiene la caja Debian ni la ISO de cloud-init; `make up`
+   falla antes de crear una VM. Hace falta seguir la sección “Caja local Debian
+   13” de `README.md` y generar los artefactos por nodo.
+2. `artefactos/` del clon solo contiene el archivo rastreado por LFS. Para
+   desplegar BankSec, Zabbix, OSINT, Windows y los servicios aislados hacen
+   falta paquetes, ruedas, certificados, cajas/ISO y materiales indicados en
+   las guías. Las claves, credenciales, discos, evidencias e ISO de Windows
+   deben prepararse localmente, no subirse a Git.
+3. No hay un comando único para levantar las seis VMs. `make up` arranca solo
    BSR-LINUX01; el ensayo secuencial está descrito en
    [`ensayo-seis-vms-kvm.md`](ensayo-seis-vms-kvm.md).
-3. Se necesita un paquete offline para NFS antes de aplicar el playbook de
+4. Se necesita un paquete offline para NFS antes de aplicar el playbook de
    Security01 que crea BL-06B.
-4. Los perfiles de cámara y Windows requieren insumos privados o físicos;
+5. Los perfiles de cámara y Windows requieren insumos privados o físicos;
    tampoco se deben arrancar todos los nodos simultáneamente por el consumo de
    RAM.
 
-La validación estática también pasó en un clon temporal local del estado
-preparado. La prueba completa desde GitHub empieza cuando el commit se publique,
-Git LFS entregue su archivo y los lotes externos estén preparados.
-Después se puede clonar en un directorio temporal, validar, levantar primero
-Linux01 y seguir el ensayo de seis VMs por etapas sin tocar VMware. Para
-publicarlo, autentica Git en el anfitrión y ejecuta `git push -u origin main`.
+La descarga y validación estática desde GitHub ya están probadas. El siguiente
+paso es preparar los artefactos locales del primer nodo y ejecutar `make up`
+desde el clon temporal. Después se podrá continuar con el ensayo de seis VMs
+por etapas, usando una red y un prefijo de dominios exclusivos del clon y sin
+modificar VMware.
