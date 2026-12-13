@@ -1,97 +1,79 @@
-# Revisión para probar un clon limpio
+# Estado para probar un clon limpio
 
-Fecha de revisión: 13 de diciembre de 2026.
+Actualizado: 13 de diciembre de 2026.
 
-## Qué se validó
+## Resultado de la revisión
 
-- `make validar`: inventario de seis nodos, sintaxis de los playbooks y
-  configuración de Compose.
-- `vagrant validate`: Vagrantfile válido.
-- `python3 aprovisionamiento/validar_redes.py --libvirt`: las redes de
-  Operación (`192.168.152.0/24`) y Utilidades (`192.168.153.0/24`) coinciden
-  con el inventario y libvirt las marca aisladas.
-- Se descargó un clon nuevo desde GitHub y coincidió con el `main` publicado.
-  Git LFS entregó la imagen de Utilidades01 completa (435 MiB); `make validar`
-  también pasó desde ese clon.
-- `make up` desde el clon validó las redes y se detuvo antes de Vagrant porque
-  no existe `artefactos/cajas/piloto-cidata-agente.iso` en la descarga.
-- Despliegue actual de BankSec en BSR-LINUX01: `/health` y `/health/db`
-  respondieron correctamente por HTTPS y desde el proxy interno. El sembrador
-  creó siete cuentas ficticias y la ejecución final de Ansible terminó con
-  `failed=0`.
+La automatización del rango y sus configuraciones están en Git. El lote NFS
+está completo: contiene ocho paquetes para Debian 13 amd64, incluidos
+`nfs-common`, `nfs-kernel-server`, `rpcbind` y dependencias. El SHA-256 del
+TAR coincide con su manifiesto. Los TAR de NFS y de las imágenes de
+Utilidades01 están administrados con Git LFS.
 
-El acceso al hipervisor mostró los seis dominios principales definidos. Al
-terminar esta revisión, solo BSR-LINUX01 estaba encendida; Security01,
-Windows01, Camera01, Utilidades01 y Utilidades02 estaban apagadas. Esto es el
-estado de ejecución actual, no una afirmación de que no conserven discos o
-configuración.
+En el árbol de trabajo actual pasaron:
 
-## Configuración y casos que ya tienen evidencia en KVM
+- `make validar`: sintaxis de playbooks y Compose, e inventario de seis VMs.
+- `make preflight`: existencia de los lotes NFS y Utilidades01 y SHA-256 NFS.
+- `ruby -c Vagrantfile`.
+- `python3 aprovisionamiento/validar_redes.py --libvirt` validó la definición
+  de las redes cuando se ejecutó previamente en el anfitrión KVM.
 
-| Área | Qué existe o se verificó | Límite de la evidencia actual |
-|---|---|---|
-| BankSec y MariaDB | Código versionado en `contenedores/banksec/portal/`; imagen reconstruida offline; login, cuentas ficticias, `/health` y `/health/db` verificados en BSR-LINUX01. | Los chequeos de salud y login no demuestran por sí solos cada vulnerabilidad web. BL-02A, BL-02B, BL-03A, BL-03B y BL-07B requieren pruebas funcionales y evidencias por caso. |
-| BL-01 y BL-14 | Panel OSINT publicado en Security01; cuatro materiales respondieron HTTP 200 y sus SHA-256 coincidieron. | Los materiales están bajo `artefactos/osint/`, fuera de Git; deben entregarse como lote o incorporarse como materiales ficticios versionados. Falta cerrar la rúbrica de BL-14. |
-| AD, DNS y acceso Linux | Evidencia previa de AD/DNS en Windows01, unión de Linux01 y login SSH de `usuario.prueba`. | Windows01 y Security01 están apagadas ahora; para repetir se requieren la caja, el ISO autorizado y credenciales locales. |
-| Zabbix | Evidencia de métricas de Linux y Windows y de avisos locales de apertura y recuperación. | Los paquetes y secretos de Zabbix son locales y están excluidos de Git; deben prepararse según `docs/zabbix-kvm.md`. |
-| Utilidades01 | El lote LFS `artefactos/utilidades01-base/imagenes.tar` fue actualizado para los casos BL-04A, BL-04B y BL-08; el playbook lo carga por hash e ID. | La verificación anterior correspondía a imágenes base. Falta repetir el despliegue desde el LFS actual en un clon KVM y obtener evidencia de versión/función para cada servicio. |
-| BL-12 y BL-13 | La prueba defensiva de BL-12 respondió 503 al exceso, mantuvo `/health` y recuperó el cupo. El simulador benigno de BL-13 generó indicador y eventos de Zabbix. | El caso funcional de CWE-770 para BL-12 sigue pendiente. Los materiales ejecutables de BL-13 están en `artefactos/registro-local/`, fuera de Git. |
-| BL-15 | El servidor Python/systemd y el cliente `cliente.bin` están versionados/configurados para el inventario del clon; la prueba anterior en VMware usó el binario oficial según el equipo. | Aplicar el rol actualizado en KVM y guardar la captura/análisis del tráfico en claro. |
-| Configuración adicional | Hay playbooks en `configuracion/maquinas/` para Linux, Windows y NFS; se corrigieron las rutas fuente de archivos y el usuario de Utilidades02 a `debian`. | No se encontró evidencia de que `configuracion/configurar-maquinas.yml` se haya aplicado al clon principal. El playbook de Security01 ya usa el procedimiento offline; todavía falta generar y versionar `artefactos/nfs-offline/nfs-debs.tar` con `sudo make nfs-lote`. |
-| BL-16 | VM Camera01 y automatización base disponibles. | La cámara física, la red Wi-Fi del prototipo y la validación de video quedan pendientes. |
+Para ejecutar `make validar` en este entorno fue necesario dirigir los
+temporales de Ansible a `/tmp`, porque no permite escribir en `~/.ansible`.
+`vagrant validate` no pudo completarse aquí: el Vagrant instalado intenta
+escribir su archivo global de plugins bajo `/usr/share/vagrant-plugins`, una
+ruta de solo lectura en este entorno. No es una falla de sintaxis de
+`Vagrantfile`; Ruby sí lo analizó correctamente.
 
-El estado reportado originalmente antes de migrar los casos está en
-[`estado-casos-vulnerables-migracion.md`](estado-casos-vulnerables-migracion.md).
-No debe interpretarse como resultado de una prueba funcional en el clon.
+La validación estática no equivale a levantar el rango. La prueba anterior de
+un clon limpio se detuvo antes de crear VMs porque no tenía la ISO de
+cloud-init ni la caja Debian local. Desde entonces se completó y versionó el
+lote NFS, pero todavía no se ha repetido el despliegue completo desde un clon
+nuevo.
 
-## Qué recibe un clon de Git y qué queda fuera
+## Qué contiene Git y qué debe prepararse por separado
 
-`artefactos/` ocupa aproximadamente 38 GiB en este anfitrión y está excluido
-de Git en su mayor parte. No se debe copiar la carpeta completa a GitHub:
-contiene cajas y discos de VM, ISOs, evidencias, claves privadas, certificados,
-credenciales, paquetes offline y lotes de imágenes. La excepción versionada es
-`artefactos/utilidades01-base/imagenes.tar`, administrada con Git LFS.
+El repositorio contiene los playbooks, el inventario, las definiciones de red,
+Compose y la documentación. Git LFS distribuye las imágenes de Utilidades01 y
+el lote NFS. Antes de clonar, publicar los commits y objetos LFS locales. En
+el clon, instalar Git LFS y ejecutar `git lfs pull`.
 
-Un clon que solo descargue Git todavía necesita preparar los insumos locales:
+Los insumos ignorados por Git que hacen falta para un despliegue integral son:
 
-- Caja Debian 13, paquete `qemu-guest-agent`, ISO cloud-init y claves de cada
-  nodo. Las cajas e ISOs no se incluyen.
-- ISO/caja local de Windows Server 2025, controladores VirtIO, credenciales
-  WinRM y certificado de laboratorio.
-- Paquetes Docker, Nginx y dependencias para las Debian aisladas.
-- Imágenes base de Docker y ruedas Python para construir BankSec offline.
-- Certificados y claves TLS generados para el clon.
-- Lotes Zabbix y NFS necesarios para instalar en Debian sin Internet.
-- Material OSINT de `artefactos/osint/` y materiales de BL-13 de
-  `artefactos/registro-local/`.
+- Caja Debian, ISO de cloud-init, paquete de QEMU Guest Agent y claves SSH
+  locales para las VMs.
+- Paquetes offline de Docker y Zabbix, imágenes base y ruedas Python de
+  BankSec, y certificados/secretos locales de la aplicación.
+- ISO/controladores y credenciales/certificados de WinRM para Windows
+  Server 2025. La ISO licenciada y las claves no se suben al repositorio.
+- Materiales OSINT y el artefacto benigno de BL-13 si no están disponibles en
+  el paquete local de entrega.
+- Binario MediaMTX y archivo privado `artefactos/camara/camara.yml` con
+  IP, usuario, contraseña, puerto y ruta RTSP. El archivo debe tener modo
+  `0600`. Antes de llenarlo, probar la URL completa en VLC desde la red de la
+  cámara y confirmar que muestra vídeo.
 
-Las guías existentes contienen procedimientos de preparación para varios de
-estos lotes. Antes de empezar el clon, instalar Git LFS (`git lfs install`) y
-obtener el lote rastreado con `git lfs pull`. Verificar cada paquete mediante
-su manifiesto SHA-256. No incluir claves privadas, contraseñas, discos, cajas
-ni evidencia en el repositorio.
+Los artefactos del árbol actual pueden existir en el anfitrión aunque no se
+incluyan en un clon de Git. No copiar `artefactos/` completo al repositorio:
+contiene credenciales, claves privadas, medios licenciados, cajas, discos,
+certificados privados y evidencias.
 
-## Bloqueos para la prueba desde GitHub
+## Pendientes para cerrar el ensayo integral
 
-1. El clon descargado no tiene la caja Debian ni la ISO de cloud-init; `make up`
-   falla antes de crear una VM. Hace falta seguir la sección “Caja local Debian
-   13” de `README.md` y generar los artefactos por nodo.
-2. `artefactos/` del clon solo contiene el archivo rastreado por LFS. Para
-   desplegar BankSec, Zabbix, OSINT, Windows y los servicios aislados hacen
-   falta paquetes, ruedas, certificados, cajas/ISO y materiales indicados en
-   las guías. Las claves, credenciales, discos, evidencias e ISO de Windows
-   deben prepararse localmente, no subirse a Git.
-3. No hay un comando único para levantar las seis VMs. `make up` arranca solo
-   BSR-LINUX01; el ensayo secuencial está descrito en
-   [`ensayo-seis-vms-kvm.md`](ensayo-seis-vms-kvm.md).
-4. Se necesita un paquete offline para NFS antes de aplicar el playbook de
-   Security01 que crea BL-06B.
-5. Los perfiles de cámara y Windows requieren insumos privados o físicos;
-   tampoco se deben arrancar todos los nodos simultáneamente por el consumo de
-   RAM.
+1. Publicar los commits locales y los objetos LFS pendientes en `origin/main`.
+2. Preparar los insumos locales enumerados arriba y verificar sus manifiestos.
+3. Descargar un clon nuevo, ejecutar `git lfs pull`, `make validar` y
+   `make preflight`.
+4. Ejecutar `make up-linux01` y continuar por etapas; después probar `make up`
+   para iniciar y aprovisionar las seis VMs en serie. Guardar un registro por
+   etapa y verificar BankSec, AD/DNS, Zabbix, OSINT, NFS y los servicios de
+   Utilidades01/02.
+5. Para BL-16, conectar el segundo adaptador de Camera01 al AP dedicado,
+   arrancar la cámara y validar RTSP, HLS y autorización desde BankSec. La
+   cámara física y el puente no están acreditados desde el clon.
+6. BL-12 todavía requiere evidencia funcional reproducible de CWE-770. La
+   prueba defensiva sintética existente no cierra ese caso.
 
-La descarga y validación estática desde GitHub ya están probadas. El siguiente
-paso es preparar los artefactos locales del primer nodo y ejecutar `make up`
-desde el clon temporal. Después se podrá continuar con el ensayo de seis VMs
-por etapas, usando una red y un prefijo de dominios exclusivos del clon y sin
-modificar VMware.
+La definición de `make up` cubre las seis VMs; cada `make up-<vm>` permite
+aprovisionar una individualmente. `make down` destruye VMs y discos, mientras
+`make stop` solo las apaga. No ejecutar el ensayo sobre las VMs VMware.

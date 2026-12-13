@@ -10,9 +10,10 @@ objetivos `make up-linux01`, `make up-windows01`, `make up-security01`,
 `make up-utilidades01`, `make up-utilidades02` y `make up-camera01` permiten
 iniciar y aprovisionar una VM individual. `make stop` detiene el rango sin
 borrar discos; `make down` destruye las seis VMs y sus discos. También hay
-objetivos `make down-<vm>` para retirar una sola VM. La automatización está
-preparada, pero el lote NFS offline debe generarse y versionarse antes de
-ejecutar `make up`.
+objetivos `make down-<vm>` para retirar una sola VM. La automatización y el
+lote offline de NFS están preparados. Un clon necesita además los objetos
+Git LFS y los insumos locales que no se publican, como cajas, medios,
+credenciales, certificados y paquetes offline; consulta la guía del evaluador.
 
 ## Estado de la entrega
 
