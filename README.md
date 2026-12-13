@@ -49,6 +49,31 @@ credenciales, certificados y paquetes offline; consulta la guía del evaluador.
 
 ## Preparar una descarga nueva
 
+### Política offline del laboratorio
+
+Las VMs del rango no se conectan a Internet ni reciben un adaptador NAT
+temporal. El acceso a Internet se usa únicamente en el anfitrión de
+preparación para descargar paquetes Debian, imágenes Docker, ruedas Python y
+medios permitidos. Esos insumos se guardan en `artefactos/`, se verifican con
+SHA-256 y se transfieren/importan mediante Ansible. Una vez preparados, el
+despliegue y las pruebas se ejecutan con las redes privadas aisladas.
+
+Flujo recomendado:
+
+1. En el anfitrión conectado, generar los lotes con los procedimientos de
+   Docker, BankSec, Zabbix y NFS de este README y sus guías. Los comandos
+   `apt-get --download-only`, `docker pull` y `docker save` descargan en el
+   anfitrión; no se ejecutan dentro de las VMs.
+2. Revisar los manifiestos SHA-256 de cada lote y conservar las versiones
+   utilizadas. Los lotes NFS y Utilidades01 ya están en Git LFS; los demás
+   insumos locales aún deben prepararse por cada anfitrión o publicarse en un
+   almacenamiento de artefactos autorizado.
+3. En el anfitrión KVM, ejecutar `make validar`, `make preflight` y luego
+   aprovisionar las VMs. Los playbooks instalan desde los paquetes locales y
+   cargan las imágenes sin hacer `apt update` ni `docker pull` dentro de ellas.
+4. Comprobar que las VMs carecen de ruta por defecto y que los servicios
+   requeridos responden en la red aislada.
+
 ### Qué ya viene en el repositorio
 
 Git incluye el código, inventarios, playbooks, Compose, scripts, plantillas y
