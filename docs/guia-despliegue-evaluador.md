@@ -12,7 +12,8 @@ encendido y conectado a una red que pueda alcanzar BSR-CAMERA01.
   ejecuta los seis objetivos individuales en orden; cada VM tiene un
   agregador Ansible dedicado en `configuracion/bsr-*.yml`. `make stop` conserva
   discos. `make down` destruye VMs y discos; `make down-<vm>` retira una sola.
-  Antes del despliegue completo, prepara y añade el lote NFS offline a Git LFS.
+  Antes del despliegue completo, ejecuta `git lfs pull` y verifica los hashes
+  del lote NFS y de las imágenes de Utilidades01.
 - El lote LFS `artefactos/utilidades01-base/imagenes.tar` contiene las
   imágenes revisadas que el equipo preparó para BL-04A, BL-04B y BL-08.
   `configuracion/utilidades01-base.yml` valida sus SHA-256 e IDs, las carga

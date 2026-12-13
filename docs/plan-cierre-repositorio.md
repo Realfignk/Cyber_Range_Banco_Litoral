@@ -14,13 +14,13 @@ que estén resueltos los bloqueos de artefactos y automatización de la fase 2.
 
 | Área | Estado actual | Cierre requerido |
 |---|---|---|
-| KVM, Vagrant y Ansible | Inventario de seis VMs y dos redes aisladas; `make up` y objetivos individuales ya están definidos en Makefile; `make stop` conserva discos y `make down` los destruye | Generar/versionar el lote NFS, completar la imagen/servicio de BL-12 y probar desde clon limpio |
+| KVM, Vagrant y Ansible | Inventario de seis VMs y dos redes aisladas; `make up` y objetivos individuales ya están definidos en Makefile; `make stop` conserva discos y `make down` los destruye | Completar la imagen/servicio de BL-12 y probar desde clon limpio |
 | BankSec | Portal y MariaDB se reconstruyen desde la fuente versionada | Repetir la suite del portal desde clon limpio y registrar hashes/resultados |
 | Utilidades01 | TAR con imágenes BL-04A, BL-04B y BL-08 en Git LFS; playbook carga TAR y Compose | Confirmar que el playbook y sus comprobaciones corresponden a estas imágenes y probar cada servicio |
 | BL-15 | Rol actualizado localmente para instalar `cliente.bin`; servicio Python/systemd en Utilidades02 | Desplegar ambos extremos en KVM y registrar el intercambio en texto claro |
 | BL-12 | QA sintética demuestra cupo/rechazo/recuperación; no acredita una debilidad funcional CWE-770 | Implementar el caso dentro de un contenedor limitado y medir degradación/recuperación sin afectar a otras cargas |
 | BL-16 | Playbook instala MediaMTX; ruta HLS Nginx y conectividad física aún sin integrar en el clon | Configurar el segundo adaptador en puente hacia el AP dedicado, reproducir la configuración de VMware, proteger la ruta y probar vídeo/autorización |
-| NFS BL-06B | Configuración intencional está en el playbook de Security01 | El playbook instala desde lote offline verificado; falta generar y añadir el TAR de paquetes a Git LFS |
+| NFS BL-06B | Playbook y lote offline verificado están en el repositorio; el TAR está en Git LFS | Confirmar instalación en Security01 durante la prueba integral del clon |
 | Paquete de entrega | Hay guías por componente y una guía del evaluador en progreso local | Congelar inventario de artefactos, correr una prueba de extremo a extremo y publicar una revisión/tag |
 
 ## Fase 1: congelar y ordenar el cambio actual
@@ -50,9 +50,10 @@ objeto LFS y los documentos sin mezclas de estado anterior.
    WinRM, AD, Zabbix, NFS, OSINT, BL-13, certificados y MediaMTX.
 2. Generar SHA-256 para cada lote y documentar quién lo prepara, si necesita
    Internet en el anfitrión y en qué carpeta local debe quedar.
-3. Ejecutar `sudo make nfs-lote` en Debian 13 amd64 con APT disponible; revisar
-   `artefactos/nfs-offline/SHA256SUMS` y añadir el TAR a Git LFS. El playbook
-   ya instala desde el lote local con las fuentes APT deshabilitadas.
+3. En un clon limpio, ejecutar `git lfs pull` y comprobar
+   `artefactos/nfs-offline/SHA256SUMS`. Si cambia la base Debian de Security01,
+   regenerar el lote desde un anfitrión conectado con `sudo make nfs-lote`.
+   El playbook instala desde el lote local con las fuentes APT deshabilitadas.
 4. Revisar las comprobaciones de `utilidades01-base.yml` contra la revisión
    actual de las tres imágenes. Separar una prueba de disponibilidad del
    servicio de la prueba que acredita la versión/CVE del caso.

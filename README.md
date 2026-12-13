@@ -45,7 +45,8 @@ credenciales, certificados y paquetes offline; consulta la guía del evaluador.
   Los demás nodos están apagados y conservan sus discos.
 - Las guías detallan los lotes offline necesarios. Las cajas, imágenes de
   sistemas, credenciales y evidencia se conservan fuera del repositorio; el
-  TAR selectivo de Utilidades01 es la excepción y se distribuye con Git LFS.
+  TAR de Utilidades01 y el lote offline de NFS son las excepciones de artefactos
+  distribuidas con Git LFS.
 
 ## Preparar una descarga nueva
 
