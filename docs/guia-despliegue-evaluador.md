@@ -91,8 +91,8 @@ etapas que se ejecutarán:
 | BankSec | wheels Python del portal, imágenes base de MariaDB/Nginx y TLS/CA del clon | [reconstrucción de BankSec](reconstruccion-kvm-docente.md) |
 | Windows/AD | ISO Server 2025, ISO VirtIO, caja o disco local, certificado/CA WinRM y contraseñas en Vault | [Windows Server 2025](windows2025-kvm.md) |
 | Zabbix | paquetes Linux offline, MSI Agent 2, manifiestos y credenciales locales | [Zabbix](zabbix-kvm.md) |
-| OSINT | cuatro materiales ficticios en `artefactos/osint/` con los hashes esperados por `configuracion/osint.yml` | [checklist de documentación](checklist-documentacion-proyecto.md) |
-| BL-13/QA de BL-12 | `simulador`, `simulador.c`, `registro-senuelo.log` y `SHA256SUMS` en `artefactos/registro-local/` | [Zabbix](zabbix-kvm.md) |
+| OSINT | cuatro materiales ficticios ya versionados en `artefactos/osint/`; manifiesto `SHA256SUMS` | [checklist de documentación](checklist-documentacion-proyecto.md) |
+| BL-13/QA de BL-12 | `simulador`, `simulador.c`, `registro-senuelo.log` y `SHA256SUMS` ya versionados en `artefactos/registro-local/` | [Zabbix](zabbix-kvm.md) |
 | BL-04A/B y BL-08 | `imagenes.tar`, `imagenes.json`, `SHA256SUMS` en `artefactos/utilidades01-base/` | Lote LFS del repositorio; validar antes de usar |
 | BL-15 | cliente oficial versionado en `configuracion/maquinas/cliente.bin` (ELF x86-64 estático); no requiere paquetes de ejecución aparte | Esta guía, etapa de Utilidades |
 | BL-16 | binario MediaMTX, su hash y `artefactos/camara/camara.yml` local con IP, usuario, contraseña y ruta RTSP | Etapa final de cámara |
@@ -280,8 +280,8 @@ playbook independiente `configuracion/bl06a-clave-compartida.yml`. BL-06B
 requiere el lote NFS offline. Si falta cualquier insumo, limita el
 despliegue a las máquinas preparadas y registra el caso como pendiente.
 
-Para BL-13 y la comprobación defensiva actual de BL-12, prepara el bundle
-`artefactos/registro-local/` y despliega el simulador, luego ejecuta la QA
+Para BL-13 y la comprobación defensiva actual de BL-12, verifica el bundle
+versionado `artefactos/registro-local/` y despliega el simulador, luego ejecuta la QA
 desde Security01:
 
 ```sh

@@ -83,6 +83,8 @@ guías. Git LFS distribuye los dos lotes comprobables del rango:
 |---|---|
 | Imágenes de BL-04A, BL-04B y BL-08 | `git lfs pull`; verifica `artefactos/utilidades01-base/SHA256SUMS`. |
 | Paquetes NFS de BL-06B | `git lfs pull`; verifica `artefactos/nfs-offline/SHA256SUMS`. Incluye `nfs-common`, `nfs-kernel-server`, `rpcbind` y dependencias para Debian 13 amd64. |
+| Material OSINT de BL-01/BL-14 | Incluido en `artefactos/osint/`; comprueba los cuatro archivos con `sha256sum --strict -c artefactos/osint/SHA256SUMS`. El bundle Git se puede inspeccionar sin red. |
+| Simulador benigno de BL-13 | Incluido en `artefactos/registro-local/`; verifica binario, fuente y señuelo con `sha256sum --strict -c artefactos/registro-local/SHA256SUMS`. El envío es simulado y no usa red. |
 | Cliente BL-15 y automatización | Ya versionados en `configuracion/maquinas/` y los playbooks indicados en la guía. |
 
 En cada clon:
@@ -109,7 +111,6 @@ con credenciales. Prepáralos localmente en las rutas indicadas:
 | Paquetes de Docker para Debian aisladas | Genera `artefactos/docker-piloto/` en un anfitrión Debian conectado con las instrucciones de [Lote offline de Docker](#lote-offline-de-docker-para-el-piloto). |
 | Imágenes y ruedas de BankSec | En un anfitrión con Docker e Internet, ejecuta las instrucciones de [BankSec base](#banksec-base-y-mariadb-sin-internet-en-el-clon) y [portal completo](#portal-completo-de-evaluación-desde-la-fuente-versionada). Mantén los TAR, ruedas y TLS dentro de `artefactos/`, no en Git. |
 | Zabbix | Descarga el MSI de Agent 2 desde Zabbix y crea los lotes Debian usando los estados `linux.status` y `security.status`; sigue [Zabbix en KVM](docs/zabbix-kvm.md). Genera credenciales locales nuevas. |
-| OSINT y BL-13 | Copia los materiales ficticios aprobados desde el paquete/host que los conserva a `artefactos/osint/` y `artefactos/registro-local/`. Conserva nombres y hashes esperados por los playbooks y verifica los manifiestos. No inventes sustitutos para los archivos que se evaluarán. |
 | MediaMTX y datos de cámara | Descarga el binario para la arquitectura del invitado desde la fuente oficial, guárdalo en `artefactos/mediamtx/mediamtx` y calcula su SHA-256. Copia `configuracion/camara.local.yml.example` a `artefactos/camara/camara.yml`, modo `0600`. Antes de activar la fuente, prueba la URL RTSP con VLC; luego separa IP, usuario, contraseña, puerto y ruta. La prueba física puede hacerse después. |
 
 La plantilla de cámara puede permanecer con `camara_habilitada: false` hasta
@@ -468,10 +469,9 @@ pull` junto con las imágenes de Utilidades01.
 
 BL-12 se plantea como contenedor aislado y limitado en BSR-UTILIDADES02; falta
 cerrar el artefacto funcional y capturar evidencia de degradación controlada
-y recuperación. BL-13 tiene un simulador benigno en los artefactos locales,
-pero esos materiales deben prepararse aparte al crear un clon nuevo. El
-expediente privado conserva la evidencia y la restauración de los casos
-intencionales.
+y recuperación. Los materiales ficticios OSINT y el simulador benigno de
+BL-13 están versionados y tienen manifiestos SHA-256. El expediente privado
+conserva la evidencia y la restauración de los casos intencionales.
 
 Git contiene código, plantillas y parámetros de ejemplo. Las credenciales,
 cajas y artefactos se gestionan fuera del repositorio. Cada artefacto de
@@ -544,10 +544,10 @@ de rutas por defecto IPv4 e IPv6.
 
 | Playbook | Archivos y requisitos | Resultado esperado |
 |---|---|---|
-| `configuracion/osint.yml` | Apache instalado con los paquetes offline. Depositar la ficha PDF, el correo EML, el índice y el bundle en `artefactos/osint/` con sus nombres originales. | Publica los cuatro originales y el panel de comunicados en `/osint/`. Descarga cada archivo desde el anfitrión y compara su SHA-256 con el manifiesto del playbook. |
+| `configuracion/osint.yml` | Apache instalado con los paquetes offline. Los cuatro materiales ficticios ya están en `artefactos/osint/` y su manifiesto en `SHA256SUMS`. | Publica los cuatro originales y el panel de comunicados en `/osint/`. Descarga cada archivo desde el anfitrión y compara su SHA-256. |
 | `configuracion/nfs-bl06b.yml` | Lote de `nfs-kernel-server` y dependencias en `artefactos/nfs-offline/nfs-debs.tar`, preparado con `sudo make nfs-lote` en Debian 13 amd64; SHA-256 en `SHA256SUMS`. | Instala NFS sin consultar APT en Security01 y configura el export de BL-06B. |
 | `configuracion/camara.yml` | Binario MediaMTX en `artefactos/mediamtx/mediamtx` y archivo privado `artefactos/camara/camara.yml` con su hash y los datos RTSP; modo `0600`. | Instala y habilita el servicio. HLS escucha en la IP de Camera01 y autoriza lectura desde Linux01. La reproducción se verifica con la cámara conectada y el proxy del portal configurado. |
-| `configuracion/registro-local.yml` | Preparar el [lote de BL-13](docs/zabbix-kvm.md#comprobaciones-defensivas-de-bl-12-y-bl-13) en `artefactos/registro-local/`. | Instala en Utilidades02 el simulador, el señuelo y su manifiesto verificado. En Security01, `configuracion/qa-bl12-bl13.yml` comprueba la detección y el control defensivo de disponibilidad. |
+| `configuracion/registro-local.yml` | El simulador, la fuente, el señuelo y `SHA256SUMS` ya están versionados en `artefactos/registro-local/`. | Instala en Utilidades02 el simulador y el señuelo verificados. En Security01, `configuracion/qa-bl12-bl13.yml` comprueba la detección y el control defensivo de disponibilidad. |
 
 ### Cámara: comprobar la URL y guardar credenciales
 
@@ -577,8 +577,13 @@ git diff --cached --stat
 git commit -m "Añade lote offline de NFS"
 ```
 
-La mayoría de `artefactos/` se mantiene fuera de Git; se versionan únicamente los lotes que se indican de forma explícita en Git LFS. El material OSINT y
-la simulación se obtienen del paquete privado de entrega. La IP y las credenciales de la cámara se guardan en `artefactos/camara/camara.yml`, fuera de Git y con modo `0600`. Para preparar MediaMTX antes de conectar el hardware, deja `camara_habilitada: false` en ese archivo; el hash del binario sigue siendo obligatorio.
+La mayoría de `artefactos/` se mantiene fuera de Git. Se versionan explícitamente
+los paquetes NFS e imágenes de Utilidades01 con Git LFS, y los materiales
+ficticios OSINT y BL-13 con Git normal. La IP y las credenciales de la cámara
+se guardan en `artefactos/camara/camara.yml`, fuera de Git y con modo `0600`.
+Para preparar MediaMTX antes de conectar el hardware, deja
+`camara_habilitada: false` en ese archivo; el hash del binario sigue siendo
+obligatorio.
 
 El panel OSINT de KVM está en `http://192.168.152.30/osint/` y no requiere
 inicio de sesión dentro de la red de Operación. La página muestra la IP

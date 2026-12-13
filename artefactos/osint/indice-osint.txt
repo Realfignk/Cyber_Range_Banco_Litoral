@@ -1,0 +1,20 @@
+Banco Litoral · Índice de fuentes internas
+Revisión 1 · Material ficticio del entorno académico
+
+PORTAL Y DIRECTORIO INTERNO
+- Portal institucional: https://bsr-linux01.ad.bancolitoral.lab/
+- Página de acceso: https://bsr-linux01.ad.bancolitoral.lab/login
+- Dominio: ad.bancolitoral.lab
+- DNS interno: 192.168.20.20
+
+ARCHIVO DE COMUNICACIONES
+Base: http://bsr-security01.ad.bancolitoral.lab/osint/
+- ficha-banco-litoral.pdf · BL-COM-001, revisión 1. Ficha y metadatos del documento.
+- correo-interno-banco-litoral.eml · Aviso ficticio de publicación y cabeceras.
+- repositorio-banco-litoral.bundle · Repositorio Git ficticio con dos revisiones
+  y un registro de publicación. Puede abrirse con Git sin conexión a Internet.
+
+ACTIVIDAD
+Relaciona la ficha, el mensaje y el historial del repositorio. Registra los
+identificadores y fechas que respaldan tu interpretación de la publicación.
+Los nombres y buzones son ficticios. Este índice describe fuentes de lectura.

@@ -46,8 +46,9 @@ Los insumos ignorados por Git que hacen falta para un despliegue integral son:
   BankSec, y certificados/secretos locales de la aplicación.
 - ISO/controladores y credenciales/certificados de WinRM para Windows
   Server 2025. La ISO licenciada y las claves no se suben al repositorio.
-- Materiales OSINT y el artefacto benigno de BL-13 si no están disponibles en
-  el paquete local de entrega.
+- Paquetes offline de Zabbix y credenciales locales; los materiales OSINT de
+  BL-01/BL-14 y el simulador benigno de BL-13 ya están versionados con sus
+  manifiestos.
 - Binario MediaMTX y archivo privado `artefactos/camara/camara.yml` con
   IP, usuario, contraseña, puerto y ruta RTSP. El archivo debe tener modo
   `0600`. Antes de llenarlo, probar la URL completa en VLC desde la red de la

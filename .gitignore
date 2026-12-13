@@ -31,3 +31,16 @@ artefactos/*
 artefactos/nfs-offline/*
 !artefactos/nfs-offline/SHA256SUMS
 !artefactos/nfs-offline/nfs-debs.tar
+!artefactos/osint/
+artefactos/osint/*
+!artefactos/osint/SHA256SUMS
+!artefactos/osint/correo-interno-banco-litoral.eml
+!artefactos/osint/ficha-banco-litoral.pdf
+!artefactos/osint/indice-osint.txt
+!artefactos/osint/repositorio-banco-litoral.bundle
+!artefactos/registro-local/
+artefactos/registro-local/*
+!artefactos/registro-local/SHA256SUMS
+!artefactos/registro-local/registro-senuelo.log
+!artefactos/registro-local/simulador
+!artefactos/registro-local/simulador.c

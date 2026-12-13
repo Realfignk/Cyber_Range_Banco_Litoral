@@ -1,0 +1,3 @@
+# Banco Litoral / BL-13 / datos íntegramente ficticios
+2026-12-08T10:00:00Z simulado servicio=inventario actor=operador.ficticio accion=revision resultado=ok
+2026-12-08T10:00:01Z simulado servicio=inventario lote=FICTICIO-013 registros=2
