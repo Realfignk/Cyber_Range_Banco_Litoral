@@ -24,3 +24,9 @@ __pycache__/
 configuracion/vault.yml
 configuracion/inventories/local/
 artefactos/
+!artefactos/
+artefactos/*
+!artefactos/nfs-offline/
+artefactos/nfs-offline/*
+!artefactos/nfs-offline/SHA256SUMS
+!artefactos/nfs-offline/nfs-debs.tar

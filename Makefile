@@ -3,8 +3,14 @@ INVENTARIO := configuracion/inventories/hosts.yml
 INVENTARIO_EVAL := configuracion/inventories/evaluacion.yml
 XML_REDES := artefactos/redes
 BANCO_PILOTO_ISO ?= $(CURDIR)/artefactos/cajas/piloto-cidata-agente.iso
+VAGRANT ?= vagrant
+ANSIBLE_PLAYBOOK ?= ansible-playbook
+ANSIBLE_OPTS ?=
 
-.PHONY: validar redes-xml redes up lote-banksec lote-portal-banksec lote-utilidades01 red-evaluacion-xml validar-evaluacion
+VAGRANT_WINDOWS_ENV = BANCO_VAGRANT_PERFIL=windows VAGRANT_DEFAULT_PROVIDER=libvirt
+VAGRANT_BASE_ENV = BANCO_VAGRANT_PERFIL=base VAGRANT_DEFAULT_PROVIDER=libvirt
+
+.PHONY: validar redes-xml redes preflight preflight-utilidades01 up up-linux01 up-windows01 up-security01 up-utilidades01 up-utilidades02 up-camera01 down down-linux01 down-windows01 down-security01 down-utilidades01 down-utilidades02 down-camera01 stop nfs-lote lote-banksec lote-portal-banksec lote-utilidades01 red-evaluacion-xml validar-evaluacion
 validar:
 	python3 aprovisionamiento/validar_redes.py
 	ansible-playbook -i $(INVENTARIO) configuracion/site.yml --syntax-check
@@ -27,7 +33,15 @@ endif
 	ansible-playbook -i $(INVENTARIO) configuracion/ad-linux.yml --syntax-check
 	ansible-playbook -i $(INVENTARIO) configuracion/verificar-winrm.yml --syntax-check
 	ansible-playbook -i $(INVENTARIO) configuracion/configurar-maquinas.yml --syntax-check
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-linux01.yml --syntax-check
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-windows01.yml --syntax-check
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-security01.yml --syntax-check
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-utilidades01.yml --syntax-check
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-utilidades02.yml --syntax-check
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-camera01.yml --syntax-check
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/up-range.yml --syntax-check
 	ansible-playbook -i $(INVENTARIO) configuracion/bl06a-clave-compartida.yml --syntax-check
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/nfs-bl06b.yml --syntax-check
 	docker compose -f contenedores/piloto/compose.yaml config -q
 	docker compose -f contenedores/banksec/compose.yaml config --no-interpolate -q
 	docker compose -f contenedores/banksec/compose.yaml -f contenedores/banksec/compose.portal.yaml config --no-interpolate -q
@@ -82,6 +96,89 @@ redes-xml:
 redes:
 	python3 aprovisionamiento/validar_redes.py --libvirt
 
-up: redes
+preflight:
+	test -s artefactos/nfs-offline/nfs-debs.tar || (echo 'Falta el lote offline NFS; prepara Debian 13 amd64 conectado con make nfs-lote y versiona el resultado con Git LFS.' >&2; exit 1)
+	(cd artefactos/nfs-offline && sha256sum --strict -c SHA256SUMS)
+	test -s artefactos/utilidades01-base/imagenes.tar
+
+up: redes preflight preflight-utilidades01
+	$(MAKE) up-windows01
+	$(MAKE) up-linux01
+	$(MAKE) up-security01
+	$(MAKE) up-utilidades01
+	$(MAKE) up-utilidades02
+	$(MAKE) up-camera01
+
+up-linux01: redes
 	test -r "$(BANCO_PILOTO_ISO)"
-	BANCO_PILOTO_ISO="$(BANCO_PILOTO_ISO)" vagrant up bsr-linux01 --provider=libvirt
+	$(VAGRANT_BASE_ENV) BANCO_PILOTO_ISO="$(BANCO_PILOTO_ISO)" $(VAGRANT) up bsr-linux01 --provider=libvirt
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-linux01.yml --limit 'bsr-linux01,localhost' $(ANSIBLE_OPTS)
+
+up-windows01: redes
+	$(VAGRANT_WINDOWS_ENV) $(VAGRANT) up bsr-windows01 --provider=libvirt
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-windows01.yml --limit 'bsr-windows01,localhost' $(ANSIBLE_OPTS)
+
+up-security01: redes preflight
+	sh aprovisionamiento/vagrant_debian.sh seguridad preparar
+	sh aprovisionamiento/vagrant_debian.sh seguridad validate
+	sh aprovisionamiento/vagrant_debian.sh seguridad up
+	sh aprovisionamiento/aprovisionar_debian_docker.sh seguridad
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-security01.yml --limit bsr-security01 $(ANSIBLE_OPTS)
+
+up-utilidades01: redes preflight-utilidades01
+	sh aprovisionamiento/vagrant_debian.sh utilidades01 preparar
+	sh aprovisionamiento/vagrant_debian.sh utilidades01 validate
+	sh aprovisionamiento/vagrant_debian.sh utilidades01 up
+	sh aprovisionamiento/aprovisionar_debian_docker.sh utilidades01
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-utilidades01.yml --limit bsr-utilidades01 $(ANSIBLE_OPTS)
+
+up-utilidades02: redes
+	sh aprovisionamiento/vagrant_debian.sh utilidades02 preparar
+	sh aprovisionamiento/vagrant_debian.sh utilidades02 validate
+	sh aprovisionamiento/vagrant_debian.sh utilidades02 up
+	sh aprovisionamiento/aprovisionar_debian_docker.sh utilidades02
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-utilidades02.yml --limit bsr-utilidades02 $(ANSIBLE_OPTS)
+
+up-camera01: redes
+	sh aprovisionamiento/vagrant_debian.sh camara preparar
+	sh aprovisionamiento/vagrant_debian.sh camara validate
+	sh aprovisionamiento/vagrant_debian.sh camara up
+	sh aprovisionamiento/aprovisionar_debian_docker.sh camara
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-camera01.yml --limit bsr-camera01 $(ANSIBLE_OPTS)
+
+nfs-lote:
+	sh aprovisionamiento/preparar_lote_nfs.sh
+
+preflight-utilidades01:
+	test -s artefactos/utilidades01-base/imagenes.tar
+	(cd artefactos/utilidades01-base && sha256sum --strict -c SHA256SUMS)
+
+# stop conserva VMs y discos. down es destructivo y elimina discos de las VMs.
+stop:
+	-$(VAGRANT_BASE_ENV) $(VAGRANT) halt bsr-linux01
+	-$(VAGRANT_WINDOWS_ENV) $(VAGRANT) halt bsr-windows01
+	-sh aprovisionamiento/vagrant_debian.sh seguridad halt
+	-sh aprovisionamiento/vagrant_debian.sh utilidades01 halt
+	-sh aprovisionamiento/vagrant_debian.sh utilidades02 halt
+	-sh aprovisionamiento/vagrant_debian.sh camara halt
+
+down:
+	sh aprovisionamiento/destruir_rango.sh
+
+down-linux01:
+	$(VAGRANT_BASE_ENV) $(VAGRANT) destroy -f bsr-linux01
+
+down-windows01:
+	$(VAGRANT_WINDOWS_ENV) $(VAGRANT) destroy -f bsr-windows01
+
+down-security01:
+	sh aprovisionamiento/vagrant_debian.sh seguridad destroy
+
+down-utilidades01:
+	sh aprovisionamiento/vagrant_debian.sh utilidades01 destroy
+
+down-utilidades02:
+	sh aprovisionamiento/vagrant_debian.sh utilidades02 destroy
+
+down-camera01:
+	sh aprovisionamiento/vagrant_debian.sh camara destroy

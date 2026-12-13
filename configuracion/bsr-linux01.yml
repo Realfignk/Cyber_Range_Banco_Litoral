@@ -1,0 +1,8 @@
+---
+- ansible.builtin.import_playbook: site.yml
+- ansible.builtin.import_playbook: docker-debian.yml
+- ansible.builtin.import_playbook: zabbix-agentes.yml
+- ansible.builtin.import_playbook: banksec.yml
+- ansible.builtin.import_playbook: ad-linux.yml
+- ansible.builtin.import_playbook: bl06a-clave-compartida.yml
+- ansible.builtin.import_playbook: maquinas/bsr-linux01.yml

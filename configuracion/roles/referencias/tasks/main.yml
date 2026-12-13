@@ -19,10 +19,10 @@
 - name: Instalar el cliente en BSR-UTILIDADES01
   when: inventory_hostname == referencias_cliente
   block:
-    - name: Copiar el cliente Python
+    - name: Copiar el cliente oficial BL-15
       ansible.builtin.copy:
-        src: cliente.py
-        dest: /opt/banco-litoral/referencias/cliente.py
+        src: "{{ playbook_dir }}/maquinas/cliente.bin"
+        dest: /opt/banco-litoral/referencias/cliente.bin
         owner: root
         group: root
         mode: "0755"

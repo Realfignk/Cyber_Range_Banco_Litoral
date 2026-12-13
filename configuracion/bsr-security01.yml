@@ -1,0 +1,7 @@
+---
+- ansible.builtin.import_playbook: docker-debian.yml
+- ansible.builtin.import_playbook: zabbix-servidor.yml
+- ansible.builtin.import_playbook: zabbix-avisos.yml
+- ansible.builtin.import_playbook: osint.yml
+- ansible.builtin.import_playbook: nfs-bl06b.yml
+- ansible.builtin.import_playbook: maquinas/bsr-security01.yml

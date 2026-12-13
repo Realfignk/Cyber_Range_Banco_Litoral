@@ -1,0 +1,3 @@
+---
+- ansible.builtin.import_playbook: docker-debian.yml
+- ansible.builtin.import_playbook: camara.yml

@@ -86,6 +86,15 @@ Vagrant.configure("2") do |config|
       libvirt__mac: nodo.fetch("mac_libvirt"),
       libvirt__always_destroy: false
 
+    if perfil == "camara" && ENV["BANCO_CAMERA_BRIDGE"] && !ENV["BANCO_CAMERA_BRIDGE"].empty?
+      maquina.vm.network :public_network,
+        dev: ENV.fetch("BANCO_CAMERA_BRIDGE"),
+        mode: "bridge",
+        type: "bridge",
+        mac: nodo.fetch("mac_camara_libvirt", "52:54:00:15:30:40"),
+        auto_config: false
+    end
+
     maquina.vm.provider "libvirt" do |libvirt|
       libvirt.uri = "qemu:///system"
       libvirt.driver = "kvm"

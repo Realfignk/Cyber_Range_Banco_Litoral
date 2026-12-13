@@ -2,7 +2,17 @@
 
 Esta primera versión reúne la infraestructura base de Banco Litoral para
 KVM/libvirt, con Vagrant, Ansible y Docker Compose. El inventario define seis
-nodos en dos segmentos privados.
+nodos en dos segmentos privados. BL-16 tendrá un segundo adaptador de
+Camera01 en puente hacia un AP dedicado, separado de esos segmentos.
+
+El objetivo final es que `make up` arranque y aprovisione las seis VMs; los
+objetivos `make up-linux01`, `make up-windows01`, `make up-security01`,
+`make up-utilidades01`, `make up-utilidades02` y `make up-camera01` permitirán
+iniciar y aprovisionar una VM individual. `make stop` detiene el rango sin
+borrar discos; `make down` destruye las seis VMs y sus discos. También hay
+objetivos `make down-<vm>` para retirar una sola VM. La automatización está
+preparada, pero el lote NFS offline debe generarse y versionarse antes de
+ejecutar `make up`.
 
 ## Estado de la entrega
 
@@ -17,21 +27,24 @@ nodos en dos segmentos privados.
   la clave de `debian` y otra con la contraseña de `usuario.prueba`.
 - **OSINT verificado en KVM.** El panel de Security01 enlaza cuatro archivos
   comprobados por HTTP y SHA-256 desde el anfitrión y BSR-LINUX01.
-- **Servicios base de Utilidades01 verificados.** El portal, la pasarela TLS
-  y la descarga de ejemplo se construyen y se instalan mediante el
-  [procedimiento offline de Utilidades01](docs/utilidades01-kvm.md).
-- **BL-15 verificado en KVM.** El servicio de referencias entre Utilidades01 y
-  Utilidades02 recibió el registro ficticio. El código actual usa el cliente y
-  servidor Python del rol Ansible.
-- **Pendiente en KVM.** Los casos de configuración adicional aún requieren
-  aplicarse y verificarse en el clon principal; las imágenes KVM actuales de
-  Utilidades01 son una línea base Nginx y no acreditan BL-04A, BL-04B ni BL-08.
-  La cámara física también sigue pendiente.
+- **Imágenes de Utilidades01 disponibles.** El lote LFS
+  `artefactos/utilidades01-base/imagenes.tar` contiene las imágenes preparadas
+  por el equipo para BL-04A, BL-04B y BL-08. El playbook verifica hashes e IDs,
+  y las importa sin Internet. Queda pendiente acreditar su despliegue y
+  funcionamiento en un clon KVM limpio.
+- **BL-15.** La automatización instala el cliente oficial `cliente.bin` en
+  Utilidades01 y el servidor Python con systemd en Utilidades02. La prueba
+  funcional ya se hizo en VMware; falta volver a capturarla en KVM desde un
+  clon limpio.
+- **Pendiente en KVM.** BL-12 solo tiene una prueba defensiva sintética, no un
+  caso CWE-770 funcional. BL-16 requiere integrar y verificar la conectividad
+  de la cámara física y la ruta HLS/autorización desde BankSec.
 - **Estado de las VMs principales al 13 de diciembre de 2026.** Los seis
   dominios están definidos en libvirt; solo BSR-LINUX01 está encendida ahora.
   Los demás nodos están apagados y conservan sus discos.
-- Las guías detallan los lotes offline necesarios. Las cajas, imágenes,
-  credenciales y materiales de evaluación se conservan fuera del repositorio.
+- Las guías detallan los lotes offline necesarios. Las cajas, imágenes de
+  sistemas, credenciales y evidencia se conservan fuera del repositorio; el
+  TAR selectivo de Utilidades01 es la excepción y se distribuye con Git LFS.
 
 | Capa | Archivo |
 |---|---|
@@ -45,9 +58,13 @@ nodos en dos segmentos privados.
 | Piloto Docker con respuesta fija en `/health` | `contenedores/piloto/compose.yaml` |
 | Publicación de materiales ficticios en Security01 | `configuracion/osint.yml` |
 | Retransmisión HLS en Camera01 | `configuracion/camara.yml` |
+| NFS de BL-06B | `configuracion/nfs-bl06b.yml`; lote offline preparado con `sudo make nfs-lote` en Debian 13 amd64 y transferido mediante Git LFS |
+| Despliegue del lote vulnerable de Utilidades01 | [`docs/utilidades01-kvm.md`](docs/utilidades01-kvm.md) |
 | Preparación del simulador de registro local | `configuracion/registro-local.yml` |
 | Playbooks para añadir configuración a cinco VMs | [`docs/configurar-maquinas-ansible.md`](docs/configurar-maquinas-ansible.md) |
 | Estado actual de la preparación para clonar y probar | [`docs/revision-clon-limpio-kvm.md`](docs/revision-clon-limpio-kvm.md) |
+| Despliegue reproducible, verificación y recuperación para el evaluador | [`docs/guia-despliegue-evaluador.md`](docs/guia-despliegue-evaluador.md) |
+| Plan ordenado para cerrar automatización, casos y entrega | [`docs/plan-cierre-repositorio.md`](docs/plan-cierre-repositorio.md) |
 | Estado reportado de los 23 casos antes de cargarlos en KVM | [`docs/estado-casos-vulnerables-migracion.md`](docs/estado-casos-vulnerables-migracion.md) |
 | Revisión de los entregables de documentación del proyecto | [`docs/checklist-documentacion-proyecto.md`](docs/checklist-documentacion-proyecto.md) |
 | Preparación de BL-06A con una clave SSH compartida | [`docs/bl06a-clave-compartida.md`](docs/bl06a-clave-compartida.md) |
@@ -365,11 +382,14 @@ se conserva fuera del flujo de aprovisionamiento.
 | 4. Cámara y Utilidades | Generar la configuración de MediaMTX y obtener sus credenciales desde Vault. Configurar el servicio de referencias con cliente en Utilidades01 y servidor systemd en Utilidades02, ambos con datos ficticios y en el segmento privado. | Verificar HLS y permisos en el portal. Documentar la reproducción una vez conectada la cámara. Cotejar el intercambio de referencias en su segmento. |
 | 5. Entrega reproducible | Publicar el código y un manifiesto versionado. Preparar cajas, imágenes base, paquetes y colecciones de Ansible para una instalación sin Internet en las VMs. | Desde un clon nuevo, levantar, verificar, repetir Ansible y retirar solo las instancias de prueba. Validar cada hipervisor antes de ofrecerlo al docente. |
 
-El `make up` actual está limitado al piloto de KVM. La integración automática
-de Vagrant, Ansible y Compose, y la retirada controlada quedan por implementar.
+`make up` levanta y configura las seis VMs en orden. Cada nodo tiene un
+agregador Ansible `configuracion/bsr-<nodo>.yml`. `make stop` conserva los
+discos; `make down` destruye VMs y discos. Antes del despliegue completo,
+prepara `artefactos/nfs-offline/nfs-debs.tar` en Debian 13 amd64 conectado con
+`sudo make nfs-lote` y añade el TAR a Git LFS junto con su manifiesto.
 
-BL-12 se documenta como un ensayo Python bajo demanda que se consulta por
-loopback. BL-13 puede reutilizarse como un artefacto opcional una vez
+BL-12 se alojará como contenedor limitado en BSR-UTILIDADES02; la parte
+funcional y su imagen offline siguen pendientes. BL-13 puede reutilizarse como un artefacto opcional una vez
 identificada su revisión y comprobado que trabaja con datos ficticios en un
 entorno sin salida de red. El expediente privado conserva la evidencia y
 la restauración de los casos intencionales.
@@ -446,10 +466,11 @@ de rutas por defecto IPv4 e IPv6.
 | Playbook | Archivos y requisitos | Resultado esperado |
 |---|---|---|
 | `configuracion/osint.yml` | Apache instalado con los paquetes offline. Depositar la ficha PDF, el correo EML, el índice y el bundle en `artefactos/osint/` con sus nombres originales. | Publica los cuatro originales y el panel de comunicados en `/osint/`. Descarga cada archivo desde el anfitrión y compara su SHA-256 con el manifiesto del playbook. |
+| `configuracion/nfs-bl06b.yml` | Lote de `nfs-kernel-server` y dependencias en `artefactos/nfs-offline/nfs-debs.tar`, preparado con `sudo make nfs-lote` en Debian 13 amd64; SHA-256 en `SHA256SUMS`. | Instala NFS sin consultar APT en Security01 y configura el export de BL-06B. |
 | `configuracion/camara.yml` | Binario Linux de MediaMTX 1.22.1 para la arquitectura de Camera01 en `artefactos/mediamtx/mediamtx`. Proporcionar `mediamtx_sha256` con la suma del binario validado. La variable opcional `vault_mediamtx_fuente` recibe la URL RTSP desde Ansible Vault. | Instala y habilita el servicio. HLS escucha en la IP de Camera01 y autoriza lectura desde Linux01. La reproducción se verifica con la cámara conectada y el proxy del portal configurado. |
 | `configuracion/registro-local.yml` | Preparar el [lote de BL-13](docs/zabbix-kvm.md#comprobaciones-defensivas-de-bl-12-y-bl-13) en `artefactos/registro-local/`. | Instala en Utilidades02 el simulador, el señuelo y su manifiesto verificado. En Security01, `configuracion/qa-bl12-bl13.yml` comprueba la detección y el control defensivo de disponibilidad. |
 
-El directorio `artefactos/` se mantiene fuera de Git. El material OSINT y
+La mayoría de `artefactos/` se mantiene fuera de Git; se versionan únicamente los lotes que se indican de forma explícita en Git LFS. El material OSINT y
 la simulación se obtienen del paquete privado de entrega. La URL de la
 cámara se guarda en un archivo Vault fuera del repositorio, por ejemplo
 `configuracion/vault.yml`. Puede omitirse para preparar MediaMTX antes de

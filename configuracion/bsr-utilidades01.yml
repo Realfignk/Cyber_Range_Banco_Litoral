@@ -1,0 +1,5 @@
+---
+- ansible.builtin.import_playbook: docker-debian.yml
+- ansible.builtin.import_playbook: utilidades01-base.yml
+- ansible.builtin.import_playbook: utilidades.yml
+- ansible.builtin.import_playbook: maquinas/bsr-utilidades01.yml

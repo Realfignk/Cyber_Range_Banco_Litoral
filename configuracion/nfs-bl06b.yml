@@ -1,0 +1,93 @@
+---
+- name: Instalar NFS desde el lote offline de Debian 13
+  hosts: bsr-security01
+  become: true
+  gather_facts: true
+  vars:
+    nfs_lote: "{{ playbook_dir }}/../artefactos/nfs-offline"
+    nfs_debs_dir: /opt/banco-litoral/nfs-offline
+  pre_tasks:
+    - name: Comprobar el manifiesto del lote en el controlador
+      ansible.builtin.stat:
+        path: "{{ nfs_lote }}/SHA256SUMS"
+      delegate_to: localhost
+      become: false
+      register: nfs_manifiesto
+
+    - name: Confirmar Debian 13 y existencia del manifiesto
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Debian'
+          - ansible_facts.distribution_major_version == '13'
+          - nfs_manifiesto.stat.exists
+        fail_msg: >-
+          Falta artefactos/nfs-offline/nfs-debs.tar y su SHA256SUMS. Genéralos
+          en un anfitrión Debian 13 conectado con `make nfs-lote` y añádelos a Git LFS.
+  tasks:
+    - name: Verificar SHA-256 del lote en el controlador
+      ansible.builtin.command:
+        cmd: sha256sum --strict -c SHA256SUMS
+        chdir: "{{ nfs_lote }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+    - name: Crear el directorio de paquetes offline
+      ansible.builtin.file:
+        path: "{{ nfs_debs_dir }}"
+        state: directory
+        owner: root
+        mode: '0755'
+
+    - name: Copiar y extraer el lote NFS
+      ansible.builtin.unarchive:
+        src: "{{ nfs_lote }}/nfs-debs.tar"
+        dest: "{{ nfs_debs_dir }}"
+        owner: root
+        mode: '0644'
+
+    - name: Instalar los paquetes locales sin consultar repositorios
+      ansible.builtin.shell:
+        cmd: >-
+          apt-get --yes --no-download --no-install-recommends
+          -o Dir::Etc::sourcelist=/dev/null
+          -o Dir::Etc::sourceparts=- install {{ nfs_debs_dir }}/*.deb
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+        LC_ALL: C
+      register: nfs_apt
+      changed_when: "'0 upgraded, 0 newly installed, 0 to remove' not in nfs_apt.stdout"
+
+    - name: Configurar el recurso intencional de BL-06B
+      ansible.builtin.file:
+        path: /srv/banksec-compartido
+        state: directory
+        mode: '0777'
+
+    - name: Publicar el export NFS de BL-06B en el segmento de operación
+      ansible.builtin.lineinfile:
+        path: /etc/exports
+        line: '/srv/banksec-compartido 192.168.152.0/24(rw,sync,no_subtree_check,no_root_squash)'
+        state: present
+      notify: Aplicar exportaciones NFS
+
+    - name: Habilitar NFS
+      ansible.builtin.systemd_service:
+        name: nfs-server
+        enabled: true
+        state: started
+
+    - name: Aplicar cambios pendientes de NFS
+      ansible.builtin.meta: flush_handlers
+
+    - name: Consultar exportaciones activas
+      ansible.builtin.command: exportfs -v
+      register: nfs_exports
+      changed_when: false
+
+    - ansible.builtin.debug:
+        var: nfs_exports.stdout_lines
+  handlers:
+    - name: Aplicar exportaciones NFS
+      ansible.builtin.command: exportfs -ra
+      changed_when: true

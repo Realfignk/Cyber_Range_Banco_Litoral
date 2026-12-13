@@ -1,34 +1,34 @@
-# Servicios base de Utilidades01 en KVM
+# Imágenes vulnerables de Utilidades01 en KVM
 
-Las tres imágenes usan la base local de Nginx 1.30.9 identificada en
-`contenedores/utilidades01/base/nginx-base.id`. Se ejecutan con UID 101,
-sistema de archivos de solo lectura y sin capacidades de Linux. El
-certificado de servidor y su clave se montan fuera de las imágenes.
-La CA privada permanece en el anfitrión.
+El lote LFS `artefactos/utilidades01-base/imagenes.tar` es la revisión que
+el equipo preparó para BL-04A, BL-04B y BL-08. Esta guía no inspecciona ni
+reconstruye el TAR: `SHA256SUMS` y `imagenes.json` identifican exactamente
+lo que el playbook instala. El certificado de servidor y su clave se montan
+fuera de las imágenes; la CA privada permanece en el anfitrión.
 
 | Imagen | Función | Dirección en KVM |
 |---|---|---|
-| `banksec-ftp:1.0` | Descarga HTTPS de un comunicado ficticio de solo lectura | `https://192.168.153.10:9443/archivos/comunicado.txt` |
-| `banksec-portal:1.0` | Página interna estática | `http://127.0.0.1:8080/` desde la VM |
-| `banksec-tls:1.0` | Entrada HTTPS al portal | `https://192.168.153.10:8443/` |
+| `banksec-ftp:1.0` | Caso BL-08, servicio de transferencia | Puerto y comprobación definidos por Compose y la ficha BL-08 |
+| `banksec-portal:1.0` | Caso BL-04A, aplicación | Puerto y comprobación definidos por Compose y la ficha BL-04A |
+| `banksec-tls:1.0` | Caso BL-04B, servicio TLS | Puerto y comprobación definidos por Compose y la ficha BL-04B |
 
-Las etiquetas conservan los nombres históricos. El manifiesto de este
-lote identifica las tres imágenes base de Nginx que se despliegan en KVM.
-La etiqueta `banksec-ftp:1.0` corresponde aquí a la descarga HTTPS.
+Las etiquetas conservan nombres históricos. No infieras el servicio o la
+versión vulnerable a partir de la etiqueta: usa el manifiesto, la salida de
+`docker image inspect` y la ficha del caso como evidencia.
 
-## Reconstruir y aplicar una revisión
+## Desplegar la revisión ya preparada
 
-Edita el Dockerfile, las configuraciones o el contenido de ejemplo en
-`contenedores/utilidades01/base/`. Los tres destinos del Dockerfile
-se construyen en el anfitrión con la imagen base ya presente. El comando
-guarda los servicios en `artefactos/utilidades01-base/imagenes.tar`, registra
-sus IDs en `imagenes.json` y genera `SHA256SUMS`.
+Confirma que Git LFS descargó el objeto real y que el manifiesto coincide.
+El objetivo `make lote-utilidades01` construye imágenes desde
+`contenedores/utilidades01/base/` y puede reemplazar el lote de evaluación;
+no lo ejecutes para reconstruir la copia entregada por el equipo. Úsalo
+solo si se decidió regenerar esas imágenes y actualizar su evidencia.
 
 ```sh
-make lote-utilidades01
 python3 aprovisionamiento/preparar_tls_banksec.py \
   --nodo bsr-utilidades01 --destino artefactos/utilidades01-tls
 sh aprovisionamiento/vagrant_debian.sh utilidades01 up
+sh aprovisionamiento/aprovisionar_debian_docker.sh utilidades01
 ansible-playbook -i configuracion/inventories/hosts.yml configuracion/utilidades01-base.yml \
   -u debian --private-key artefactos/cajas-utilidades01/piloto_ed25519
 ```
@@ -39,30 +39,34 @@ instalados mediante `configuracion/docker-debian.yml`. Ansible comprueba
 el lote antes y después de transferirlo, importa las imágenes cuyos IDs
 cambiaron y aplica Compose con las descargas desactivadas.
 
-Ansible comprueba el portal desde loopback, la coincidencia de su contenido
-al pasar por la pasarela y la descarga del comunicado. Ambas comprobaciones
-HTTPS usan `artefactos/utilidades01-tls/ca.crt` para validar el certificado.
-Conserva el lote y su manifiesto juntos cuando quieras reconstruir una
-revisión exacta en otro anfitrión.
+El playbook valida hashes e IDs antes y después de transferir el lote,
+carga solo imágenes locales y aplica Compose con `pull` y `build`
+desactivados. Conserva `imagenes.tar`, `imagenes.json` y `SHA256SUMS`
+juntos para reconstruir una revisión exacta. La evidencia funcional de cada
+servicio debe incluir el digest de imagen activo, la versión comprobada
+dentro del servicio y su resultado observable; que Compose indique `Up` no
+cierra por sí solo BL-04A/B ni BL-08.
 
-El ensayo del 12 de diciembre de 2026 verificó los tres servicios y el
-rechazo de escrituras en el servicio de descarga. La segunda pasada de
-Ansible terminó con `changed=0` y `failed=0` y está registrada en
-`artefactos/evidencias/utilidades01-repeticion-kvm.log`.
+El ensayo del 12 de diciembre de 2026 verificó una revisión anterior de
+servicios base. Esa evidencia no acredita las imágenes vulnerables actuales;
+el nuevo TAR debe desplegarse y verificarse desde un clon KVM limpio.
 
-## Servicio de referencias en Utilidades02
+## Servicio BL-15 entre Utilidades01 y Utilidades02
 
 El servidor de datos ficticios se gestiona con la unidad
 `banco-litoral-referencias.service`. Escucha en `192.168.153.11:15015`
 y acepta solicitudes de `192.168.153.10`, la IP de Utilidades01. Ambas
 direcciones se obtienen del inventario KVM.
 
-El cliente y el servidor se distribuyen con un mismo módulo Python de
-protocolo. El cliente usa `consulta-referencias` en Utilidades01. Para
-aprovisionar solo el servidor, limita el playbook a Utilidades02 y
-autentica por SSH con la huella de la VM comprobada.
+El servidor Python corre como `banco-litoral-referencias.service` en
+Utilidades02. El cliente oficial es `configuracion/maquinas/cliente.bin`;
+Ansible lo instala detrás del lanzador `consulta-referencias` en
+Utilidades01. Las dos direcciones salen del inventario. Ejecuta el playbook
+en cada VM con su propia clave SSH comprobada:
 
 ```sh
+ansible-playbook -i configuracion/inventories/hosts.yml configuracion/utilidades.yml \
+  --limit bsr-utilidades01 -u debian --private-key artefactos/cajas-utilidades01/piloto_ed25519
 ansible-playbook -i configuracion/inventories/hosts.yml configuracion/utilidades.yml \
   --limit bsr-utilidades02 -u debian --private-key artefactos/cajas-utilidades02/piloto_ed25519
 ```

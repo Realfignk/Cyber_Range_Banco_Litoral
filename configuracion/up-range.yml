@@ -1,0 +1,7 @@
+---
+- ansible.builtin.import_playbook: bsr-windows01.yml
+- ansible.builtin.import_playbook: bsr-linux01.yml
+- ansible.builtin.import_playbook: bsr-security01.yml
+- ansible.builtin.import_playbook: bsr-utilidades01.yml
+- ansible.builtin.import_playbook: bsr-utilidades02.yml
+- ansible.builtin.import_playbook: bsr-camera01.yml

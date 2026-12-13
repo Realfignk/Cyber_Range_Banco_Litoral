@@ -5,7 +5,7 @@ case "${1:-}" in
     seguridad) nodo=bsr-security01 ;;
     camara) nodo=bsr-camera01 ;;
     utilidades01|utilidades02) nodo="bsr-$1" ;;
-    *) echo 'Uso: sh aprovisionamiento/vagrant_debian.sh seguridad|camara|utilidades01|utilidades02 preparar|validate|up|status|halt' >&2; exit 2 ;;
+    *) echo 'Uso: sh aprovisionamiento/vagrant_debian.sh seguridad|camara|utilidades01|utilidades02 preparar|validate|up|status|halt|destroy' >&2; exit 2 ;;
 esac
 [ "$#" -eq 2 ] || exit 2
 perfil=$1
@@ -32,6 +32,7 @@ case "$2" in
         python3 aprovisionamiento/validar_redes.py --libvirt
         set -- up "$nodo" --provider=libvirt --no-provision ;;
     halt|status) set -- "$2" "$nodo" ;;
+    destroy) set -- destroy -f "$nodo" ;;
     *) exit 2 ;;
 esac
 mkdir -p "$estado"
@@ -42,6 +43,7 @@ fi
 exec docker run --pull=never --rm --network host --user "$(id -u):$(id -g)" \
     --env "BANCO_VAGRANT_PERFIL=$perfil" --env VAGRANT_HOME=/estado \
     --env "VAGRANT_DOTFILE_PATH=/estado/$perfil" --env VAGRANT_DEFAULT_PROVIDER=libvirt \
+    --env BANCO_CAMERA_BRIDGE \
     --mount "type=bind,src=$raiz,dst=$raiz,readonly" \
     --mount "type=bind,src=$passwd_local,dst=/etc/passwd,readonly" \
     --mount "type=bind,src=$estado,dst=/estado" \

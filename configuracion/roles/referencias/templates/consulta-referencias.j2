@@ -1,4 +1,4 @@
 #!/bin/sh
-exec /usr/bin/python3 -B /opt/banco-litoral/referencias/cliente.py \
+exec /opt/banco-litoral/referencias/cliente.bin \
   --origen {{ hostvars[referencias_cliente].ansible_host | quote }} \
   --servidor {{ hostvars[referencias_servidor].ansible_host | quote }}
