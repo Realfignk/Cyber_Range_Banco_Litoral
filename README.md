@@ -239,7 +239,8 @@ Para liberar memoria, ejecuta `sh aprovisionamiento/vagrant_debian.sh camara hal
    `virsh --connect qemu:///system net-define artefactos/redes/operacion.xml`
    y la misma orden para `utilidades.xml`. Iniciar ambas con `virsh`
    `net-start` en esa misma conexión. `make redes` coteja las redes activas.
-3. Ejecutar `make up` para arrancar `bsr-linux01`. En el primer arranque,
+3. Ejecutar `make up-linux01` para arrancar y aprovisionar solo `bsr-linux01`.
+   En el primer arranque,
    cloud-init debe asignar `192.168.152.10/24` sin puerta de enlace.
    `BANCO_PILOTO_ISO` permite indicar otra ubicación para la ISO.
 4. Verificar un solo adaptador, ausencia de rutas por defecto IPv4 e IPv6,
@@ -492,7 +493,7 @@ nombre como parte de la promoción a AD.
 
 Antes de usar el playbook, preparar:
 
-- Una caja local `banco-litoral/windows2025` para `libvirt` a partir de
+- Una caja local `banco-litoral/windows2025-local` para `libvirt` a partir de
   Windows Server 2025 autorizado. Preparar los controladores VirtIO de
   disco y red antes de incorporarla al Vagrantfile. La caja debe iniciar como servidor
   independiente, con los componentes de AD DS y DNS disponibles sin Internet.
