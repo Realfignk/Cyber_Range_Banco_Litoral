@@ -47,6 +47,58 @@ credenciales, certificados y paquetes offline; consulta la guía del evaluador.
   sistemas, credenciales y evidencia se conservan fuera del repositorio; el
   TAR selectivo de Utilidades01 es la excepción y se distribuye con Git LFS.
 
+## Preparar una descarga nueva
+
+### Qué ya viene en el repositorio
+
+Git incluye el código, inventarios, playbooks, Compose, scripts, plantillas y
+guías. Git LFS distribuye los dos lotes comprobables del rango:
+
+| Recurso | Cómo obtenerlo y comprobarlo |
+|---|---|
+| Imágenes de BL-04A, BL-04B y BL-08 | `git lfs pull`; verifica `artefactos/utilidades01-base/SHA256SUMS`. |
+| Paquetes NFS de BL-06B | `git lfs pull`; verifica `artefactos/nfs-offline/SHA256SUMS`. Incluye `nfs-common`, `nfs-kernel-server`, `rpcbind` y dependencias para Debian 13 amd64. |
+| Cliente BL-15 y automatización | Ya versionados en `configuracion/maquinas/` y los playbooks indicados en la guía. |
+
+En cada clon:
+
+```sh
+git lfs install
+git lfs pull
+make validar
+make preflight
+```
+
+`make preflight` revisa el lote NFS y las imágenes de Utilidades01; no verifica
+todos los insumos privados que necesitan los demás servicios.
+
+### Insumos que no se descargan de Git
+
+No subas discos, medios licenciados, claves privadas, contraseñas ni archivos
+con credenciales. Prepáralos localmente en las rutas indicadas:
+
+| Insumo local | Cómo obtenerlo o prepararlo |
+|---|---|
+| Debian 13, caja e ISO cloud-init | Descarga la imagen cloud oficial y `SHA512SUMS`; instala las herramientas indicadas en [Caja local Debian 13](#caja-local-debian-13), descarga `qemu-guest-agent` con APT y ejecuta `aprovisionamiento/preparar_caja_debian.py`. Registra la caja con `vagrant box add --name banco-litoral/debian13 --provider libvirt artefactos/cajas/debian13-libvirt-amd64.box`. Comprueba `vagrant box list`. |
+| Windows Server 2025 y VirtIO | Usa un medio licenciado propio y controladores VirtIO; sigue [Windows en KVM](docs/windows2025-kvm.md) para crear la caja local. Regístrala como `banco-litoral/windows2025-local`. Crea las variables WinRM/AD con Ansible Vault. |
+| Paquetes de Docker para Debian aisladas | Genera `artefactos/docker-piloto/` en un anfitrión Debian conectado con las instrucciones de [Lote offline de Docker](#lote-offline-de-docker-para-el-piloto). |
+| Imágenes y ruedas de BankSec | En un anfitrión con Docker e Internet, ejecuta las instrucciones de [BankSec base](#banksec-base-y-mariadb-sin-internet-en-el-clon) y [portal completo](#portal-completo-de-evaluación-desde-la-fuente-versionada). Mantén los TAR, ruedas y TLS dentro de `artefactos/`, no en Git. |
+| Zabbix | Descarga el MSI de Agent 2 desde Zabbix y crea los lotes Debian usando los estados `linux.status` y `security.status`; sigue [Zabbix en KVM](docs/zabbix-kvm.md). Genera credenciales locales nuevas. |
+| OSINT y BL-13 | Copia los materiales ficticios aprobados desde el paquete/host que los conserva a `artefactos/osint/` y `artefactos/registro-local/`. Conserva nombres y hashes esperados por los playbooks y verifica los manifiestos. No inventes sustitutos para los archivos que se evaluarán. |
+| MediaMTX y datos de cámara | Descarga el binario para la arquitectura del invitado desde la fuente oficial, guárdalo en `artefactos/mediamtx/mediamtx` y calcula su SHA-256. Copia `configuracion/camara.local.yml.example` a `artefactos/camara/camara.yml`, modo `0600`. Antes de activar la fuente, prueba la URL RTSP con VLC; luego separa IP, usuario, contraseña, puerto y ruta. La prueba física puede hacerse después. |
+
+La plantilla de cámara puede permanecer con `camara_habilitada: false` hasta
+la prueba física, pero el aprovisionamiento de Camera01 aún exige el binario,
+su hash y el archivo local. Como `make up` incluye Camera01, esos tres
+requisitos deben estar preparados para ejecutar el objetivo general. Mientras
+se completa la cámara, se pueden desplegar las otras VMs individualmente con
+sus objetivos `make up-<vm>`.
+
+Después de preparar cada insumo, ejecuta sus `sha256sum --check` según su guía.
+No ejecutes `make up` hasta que las cajas estén registradas, las dos redes
+aisladas estén disponibles y los archivos locales requeridos por las VMs que
+vas a iniciar existan.
+
 | Capa | Archivo |
 |---|---|
 | Inventario compartido por Vagrant y Ansible | `configuracion/inventories/hosts.yml` |
