@@ -1,0 +1,36 @@
+services:
+  servicio:
+    image: banco-litoral/bl12:1
+    pull_policy: never
+    restart: on-failure
+    read_only: true
+    init: true
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.50
+    pids_limit: 16
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=8m
+    ports:
+      - "{{ ansible_host }}:8088:8088"
+    networks:
+      - aislada
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/salud', timeout=2)"
+      interval: 15s
+      timeout: 3s
+      retries: 2
+      start_period: 5s
+
+networks:
+  aislada:
+    driver: bridge
+    internal: true

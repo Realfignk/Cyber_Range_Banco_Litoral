@@ -1,4 +1,6 @@
 ---
 - ansible.builtin.import_playbook: docker-debian.yml
 - ansible.builtin.import_playbook: utilidades.yml
+- ansible.builtin.import_playbook: bl12.yml
+- ansible.builtin.import_playbook: registro-local.yml
 - ansible.builtin.import_playbook: maquinas/bsr-utilidades02.yml

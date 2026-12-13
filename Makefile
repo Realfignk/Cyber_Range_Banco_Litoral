@@ -8,11 +8,33 @@ ANSIBLE_PLAYBOOK ?= ansible-playbook
 ANSIBLE_OPTS ?=
 CAMARA_CONFIG ?= artefactos/camara/camara.yml
 CAMARA_EXTRA_VARS = $(if $(wildcard $(CAMARA_CONFIG)),-e @$(CAMARA_CONFIG),)
+VM_CORTAS := linux01 windows01 security01 utilidades01 utilidades02 camera01
+VM_ALIAS := $(VM_CORTAS) $(addprefix bsr-,$(VM_CORTAS))
+VM_ARGUMENTOS := $(filter $(VM_ALIAS),$(MAKECMDGOALS))
+VM_SOLICITADA := $(patsubst bsr-%,%,$(VM_ARGUMENTOS))
+COMANDOS_RANGO := $(filter up down,$(MAKECMDGOALS))
+
+ifneq ($(COMANDOS_RANGO),)
+ifneq ($(words $(COMANDOS_RANGO)),1)
+$(error Usa make up [VM] o make down [VM], de a uno)
+endif
+ifneq ($(words $(filter-out up down $(VM_ALIAS),$(MAKECMDGOALS))),0)
+$(error VM/comando no reconocido. Usa: $(VM_CORTAS))
+endif
+ifneq ($(words $(VM_SOLICITADA)),0)
+ifneq ($(words $(VM_SOLICITADA)),1)
+$(error Indica una sola VM: $(VM_CORTAS))
+endif
+ifneq ($(words $(VM_ARGUMENTOS)),$(words $(sort $(VM_ARGUMENTOS))))
+$(error No repitas el alias de una VM)
+endif
+endif
+endif
 
 VAGRANT_WINDOWS_ENV = BANCO_VAGRANT_PERFIL=windows VAGRANT_DEFAULT_PROVIDER=libvirt
 VAGRANT_BASE_ENV = BANCO_VAGRANT_PERFIL=base VAGRANT_DEFAULT_PROVIDER=libvirt
 
-.PHONY: validar redes-xml redes preflight preflight-utilidades01 preflight-camera up up-sin-camara up-linux01 up-windows01 up-security01 up-utilidades01 up-utilidades02 up-camera01 down down-linux01 down-windows01 down-security01 down-utilidades01 down-utilidades02 down-camera01 stop nfs-lote lote-banksec lote-portal-banksec lote-utilidades01 red-evaluacion-xml validar-evaluacion
+.PHONY: validar redes-xml redes preflight preflight-utilidades01 preflight-camera preflight-piloto up up-range up-sin-camara up-linux01 up-windows01 up-security01 up-utilidades01 up-utilidades02 up-camera01 down down-range down-linux01 down-windows01 down-security01 down-utilidades01 down-utilidades02 down-camera01 stop nfs-lote lote-banksec lote-portal-banksec lote-utilidades01 lote-bl12 red-evaluacion-xml validar-evaluacion $(VM_ALIAS)
 validar:
 	python3 aprovisionamiento/validar_redes.py
 	ansible-playbook -i $(INVENTARIO) configuracion/site.yml --syntax-check
@@ -70,7 +92,7 @@ lote-banksec:
 lote-portal-banksec:
 	docker build --platform linux/amd64 --network=none --pull=false \
 	  --build-context "paquetes=$(CURDIR)/artefactos/banksec-portal/wheels" \
-	  --build-context "portal=$(CURDIR)/contenedores/banksec/portal" \
+	  --build-context "portal=$(CURDIR)/artefactos/banksec-portal/fuente/app" \
 	  -f contenedores/banksec/portal.Dockerfile -t banco-litoral/banksec-portal:1 contenedores/banksec
 	docker save --platform linux/amd64 --output artefactos/banksec-portal/imagenes.tar \
 	  banco-litoral/banksec-portal:1 mariadb:11.8 nginx:stable-alpine
@@ -90,6 +112,18 @@ lote-utilidades01:
 	python3 aprovisionamiento/identificar_imagenes_banksec.py --utilidades artefactos/utilidades01-base/imagenes.tar > artefactos/utilidades01-base/imagenes.json
 	cd artefactos/utilidades01-base && sha256sum imagenes.tar imagenes.json > SHA256SUMS
 
+lote-bl12:
+	test -s artefactos/bl12-base/python-3.13-slim.tar || (echo 'Falta el TAR LFS de python:3.13-slim. Sigue las instrucciones del README y ejecuta git lfs pull.' >&2; exit 1)
+	(cd artefactos/bl12-base && sha256sum --strict -c SHA256SUMS)
+	docker load --input artefactos/bl12-base/python-3.13-slim.tar
+	test "$$(docker image inspect --format '{{.Id}}' python:3.13-slim)" = "$$(cat artefactos/bl12-base/IMAGE-ID)"
+	install -d artefactos/bl12
+	docker build --platform linux/amd64 --network=none --pull=false \
+	  -f contenedores/bl12/Dockerfile -t banco-litoral/bl12:1 contenedores/bl12
+	docker save --platform linux/amd64 --output artefactos/bl12/imagen.tar banco-litoral/bl12:1
+	docker image inspect --format '{{.Id}}' banco-litoral/bl12:1 > artefactos/bl12/imagen.id
+	cd artefactos/bl12 && sha256sum imagen.tar imagen.id > SHA256SUMS
+
 redes-xml:
 	install -d $(XML_REDES)
 	python3 aprovisionamiento/validar_redes.py --xml operacion > $(XML_REDES)/operacion.xml
@@ -103,8 +137,19 @@ preflight:
 	(cd artefactos/nfs-offline && sha256sum --strict -c SHA256SUMS)
 	test -s artefactos/utilidades01-base/imagenes.tar
 
-up: redes preflight preflight-utilidades01 preflight-camera
-	$(MAKE) up-sin-camara
+up:
+	@if [ -n "$(VM_SOLICITADA)" ]; then \
+	  $(MAKE) up-$(VM_SOLICITADA); \
+	else \
+	  $(MAKE) up-range; \
+	fi
+
+up-range: redes preflight preflight-utilidades01 preflight-camera preflight-piloto
+	$(MAKE) up-windows01
+	$(MAKE) up-linux01
+	$(MAKE) up-security01
+	$(MAKE) up-utilidades01
+	$(MAKE) up-utilidades02
 	$(MAKE) up-camera01
 
 up-sin-camara: redes preflight preflight-utilidades01
@@ -114,10 +159,10 @@ up-sin-camara: redes preflight preflight-utilidades01
 	$(MAKE) up-utilidades01
 	$(MAKE) up-utilidades02
 
-up-linux01: redes
+up-linux01: redes preflight-piloto
 	test -r "$(BANCO_PILOTO_ISO)"
 	$(VAGRANT_BASE_ENV) BANCO_PILOTO_ISO="$(BANCO_PILOTO_ISO)" $(VAGRANT) up bsr-linux01 --provider=libvirt
-	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-linux01.yml --limit 'bsr-linux01,localhost' $(ANSIBLE_OPTS)
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-linux01.yml --limit 'bsr-linux01,localhost' -e banksec_portal=true $(ANSIBLE_OPTS)
 
 up-windows01: redes
 	$(VAGRANT_WINDOWS_ENV) $(VAGRANT) up bsr-windows01 --provider=libvirt
@@ -138,6 +183,7 @@ up-utilidades01: redes preflight-utilidades01
 	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-utilidades01.yml --limit bsr-utilidades01 $(ANSIBLE_OPTS)
 
 up-utilidades02: redes
+	$(MAKE) lote-bl12
 	sh aprovisionamiento/vagrant_debian.sh utilidades02 preparar
 	sh aprovisionamiento/vagrant_debian.sh utilidades02 validate
 	sh aprovisionamiento/vagrant_debian.sh utilidades02 up
@@ -158,6 +204,10 @@ preflight-utilidades01:
 	test -s artefactos/utilidades01-base/imagenes.tar
 	(cd artefactos/utilidades01-base && sha256sum --strict -c SHA256SUMS)
 
+preflight-piloto:
+	test -s artefactos/docker-piloto/SHA256SUMS || (echo 'Falta el lote offline de Docker/Compose para BSR-LINUX01; prepara artefactos/docker-piloto antes de iniciar la VM.' >&2; exit 1)
+	(cd artefactos/docker-piloto && sha256sum --strict -c SHA256SUMS)
+
 preflight-camera:
 	test -s "$(CAMARA_CONFIG)" || (echo 'Falta el archivo privado de cámara. Copia configuracion/camara.local.yml.example a artefactos/camara/camara.yml y complétalo.' >&2; exit 1)
 	test "$$(stat -c %a "$(CAMARA_CONFIG)")" = 600 || (echo 'El archivo de cámara debe tener permisos 0600.' >&2; exit 1)
@@ -172,6 +222,13 @@ stop:
 	-sh aprovisionamiento/vagrant_debian.sh camara halt
 
 down:
+	@if [ -n "$(VM_SOLICITADA)" ]; then \
+	  $(MAKE) down-$(VM_SOLICITADA); \
+	else \
+	  $(MAKE) down-range; \
+	fi
+
+down-range:
 	sh aprovisionamiento/destruir_rango.sh
 
 down-linux01:
@@ -191,3 +248,8 @@ down-utilidades02:
 
 down-camera01:
 	sh aprovisionamiento/vagrant_debian.sh camara destroy
+
+$(VM_ALIAS):
+	@if [ -z "$(COMANDOS_RANGO)" ]; then \
+	  echo 'Usa make up $@ o make down $@.' >&2; exit 2; \
+	fi

@@ -1,0 +1,131 @@
+---
+- name: Desplegar BL-12 en contenedor aislado de BSR-UTILIDADES02
+  hosts: bsr-utilidades02
+  become: true
+  gather_facts: true
+  vars:
+    bl12_lote: "{{ playbook_dir }}/../artefactos/bl12"
+    bl12_destino: /opt/banco-litoral/bl12
+  pre_tasks:
+    - name: Confirmar Debian 13 en el segmento de Utilidades
+      ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
+
+    - name: Confirmar la ubicación prevista
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'bsr-utilidades02'
+          - segmento == 'utilidades'
+          - ansible_host == '192.168.153.11'
+          - (ansible_facts.default_ipv4 | default({}) | length) == 0
+          - (ansible_facts.default_ipv6 | default({}) | length) == 0
+
+    - name: Verificar manifiesto del lote BL-12 en el anfitrión
+      ansible.builtin.command:
+        cmd: sha256sum --strict -c SHA256SUMS
+        chdir: "{{ bl12_lote }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+    - name: Consultar la imagen BL-12 ya instalada
+      ansible.builtin.command:
+        argv:
+          - docker
+          - image
+          - inspect
+          - --format
+          - '{% raw %}{{.Id}}{% endraw %}'
+          - banco-litoral/bl12:1
+      register: bl12_imagen_actual
+      changed_when: false
+      failed_when: bl12_imagen_actual.rc != 0 and 'No such image' not in bl12_imagen_actual.stderr
+
+  tasks:
+    - name: Preparar el directorio del servicio
+      ansible.builtin.file:
+        path: "{{ bl12_destino }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0750'
+
+    - name: Copiar la imagen offline, su ID y manifiesto
+      ansible.builtin.copy:
+        src: "{{ bl12_lote }}/{{ item }}"
+        dest: "{{ bl12_destino }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0640'
+      loop:
+        - imagen.tar
+        - imagen.id
+        - SHA256SUMS
+
+    - name: Verificar integridad del lote BL-12 en la VM
+      ansible.builtin.command:
+        cmd: sha256sum --strict -c SHA256SUMS
+        chdir: "{{ bl12_destino }}"
+      changed_when: false
+
+    - name: Cargar la imagen local si falta o cambió, sin consultar un registro
+      ansible.builtin.command:
+        argv:
+          - docker
+          - image
+          - load
+          - --input
+          - "{{ bl12_destino }}/imagen.tar"
+      when: >-
+        bl12_imagen_actual.rc != 0 or
+        bl12_imagen_actual.stdout | trim != lookup('ansible.builtin.file', bl12_lote + '/imagen.id') | trim
+      notify: Reiniciar BL-12
+
+    - name: Instalar la configuración Compose del servicio
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../contenedores/bl12/compose.yaml.j2"
+        dest: "{{ bl12_destino }}/compose.yaml"
+        owner: root
+        group: root
+        mode: '0640'
+      notify: Reiniciar BL-12
+
+    - name: Instalar la unidad systemd
+      ansible.builtin.template:
+        src: bl12.service.j2
+        dest: /etc/systemd/system/banco-litoral-bl12.service
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Reiniciar BL-12
+
+    - name: Aplicar cambios pendientes antes de verificar el endpoint
+      ansible.builtin.meta: flush_handlers
+
+    - name: Habilitar e iniciar BL-12
+      ansible.builtin.systemd_service:
+        name: banco-litoral-bl12.service
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    - name: Comprobar salud local del servicio
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8088/salud
+        status_code: 200
+        return_content: true
+        use_proxy: false
+      register: bl12_salud
+      until: bl12_salud.status == 200 and bl12_salud.content == 'ok\n'
+      retries: 5
+      delay: 2
+
+    - name: Mostrar estado del servicio
+      ansible.builtin.debug:
+        msg: "BL-12 activo en {{ ansible_host }}:8088; límite contenedor 128 MiB, 0.5 CPU y 16 procesos."
+
+  handlers:
+    - name: Reiniciar BL-12
+      ansible.builtin.systemd_service:
+        name: banco-litoral-bl12.service
+        daemon_reload: true
+        state: restarted

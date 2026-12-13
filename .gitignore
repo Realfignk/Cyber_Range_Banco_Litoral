@@ -48,3 +48,16 @@ artefactos/registro-local/*
 artefactos/mediamtx/*
 !artefactos/mediamtx/SHA256SUMS
 !artefactos/mediamtx/mediamtx
+!artefactos/banksec-portal/
+artefactos/banksec-portal/*
+!artefactos/banksec-portal/fuente/
+artefactos/banksec-portal/fuente/*
+!artefactos/banksec-portal/fuente/app/
+!artefactos/banksec-portal/fuente/app/**
+artefactos/banksec-portal/fuente/app/**/__pycache__/
+artefactos/banksec-portal/fuente/app/**/*.py[cod]
+!artefactos/bl12-base/
+artefactos/bl12-base/*
+!artefactos/bl12-base/python-3.13-slim.tar
+!artefactos/bl12-base/IMAGE-ID
+!artefactos/bl12-base/SHA256SUMS

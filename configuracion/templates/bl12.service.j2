@@ -1,0 +1,16 @@
+[Unit]
+Description=Banco Litoral BL-12 isolated container
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/banco-litoral/bl12
+ExecStart=/usr/bin/docker compose -p banco-litoral-bl12 -f compose.yaml up -d --pull never --no-build
+ExecStop=/usr/bin/docker compose -p banco-litoral-bl12 -f compose.yaml down
+TimeoutStartSec=90
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
