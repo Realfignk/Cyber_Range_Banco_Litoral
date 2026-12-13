@@ -18,6 +18,15 @@
     salud_db_banksec: "{{ {'database': 'ok'} if banksec_portal | bool else {'database': 'ok', 'result': 1} }}"
     salud_db_https_banksec: "{{ 404 if banksec_portal | bool else 200 }}"
     imagenes_banksec: "{{ lookup('ansible.builtin.file', lote_banksec + '/imagenes.json') | from_json }}"
+    cuentas_prueba_portal:
+      - {usuario: 'admin.demo01', rol: 'administrador', correo: 'admin.demo01@example.invalid', nombres: 'Admin', apellidos: 'Demostracion'}
+      - {usuario: 'empleado.demo01', rol: 'empleado', correo: 'empleado.demo01@example.invalid', nombres: 'Empleado', apellidos: 'Demostracion'}
+      - {usuario: 'empleado.demo02', rol: 'empleado', correo: 'empleado.demo02@example.invalid', nombres: 'Empleado', apellidos: 'Muestra'}
+      - {usuario: 'auditor.demo01', rol: 'auditor', correo: 'auditor.demo01@example.invalid', nombres: 'Auditor', apellidos: 'Demostracion'}
+      - {usuario: 'auditor.demo02', rol: 'auditor', correo: 'auditor.demo02@example.invalid', nombres: 'Auditor', apellidos: 'Muestra'}
+      - {usuario: 'cliente.demo01', rol: 'cliente', correo: 'cliente.demo01@example.invalid', nombres: 'Cliente', apellidos: 'Demostracion', codigo_cliente: 'DEMOCLIENT01'}
+      - {usuario: 'cliente.demo02', rol: 'cliente', correo: 'cliente.demo02@example.invalid', nombres: 'Cliente', apellidos: 'Muestra', codigo_cliente: 'DEMOCLIENT02'}
+    archivo_cuentas_prueba_portal: "{{ playbook_dir }}/../artefactos/banksec-portal/cuentas-iniciales.json"
   pre_tasks:
     - name: Confirmar la identidad y ausencia de salidas del piloto
       ansible.builtin.assert:
@@ -289,6 +298,96 @@
         ((item.codigo | int) != 200 or (https_banksec.json | default({})) == item.espera)
       retries: 10
       delay: 2
+
+    - name: Preparar el almacén local de credenciales de prueba
+      ansible.builtin.file:
+        path: "{{ archivo_cuentas_prueba_portal | dirname }}"
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+      become: false
+      when: banksec_portal | bool
+
+    - name: Obtener contraseñas ficticias persistentes para las cuentas del portal
+      ansible.builtin.set_fact:
+        cuentas_prueba_portal_con_password: >-
+          {{ cuentas_prueba_portal_con_password | default([]) +
+             [item | combine({'password':
+             ('admin' if item.rol == 'administrador' else
+             lookup('ansible.builtin.password', archivo_cuentas_prueba_portal | dirname + '/' + item.usuario + '.password length=28 chars=ascii_letters,digits'))})] }}
+      loop: "{{ cuentas_prueba_portal }}"
+      no_log: true
+      when: banksec_portal | bool
+
+    - name: Guardar las credenciales de prueba solo en el anfitrión
+      ansible.builtin.copy:
+        dest: "{{ archivo_cuentas_prueba_portal }}"
+        content: "{{ cuentas_prueba_portal_con_password | to_nice_json }}\n"
+        mode: '0600'
+      delegate_to: localhost
+      become: false
+      no_log: true
+      when: banksec_portal | bool
+
+    - name: Copiar el sembrador de cuentas al directorio del portal
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/sembrar_cuentas_portal.py"
+        dest: "{{ destino_banksec }}/sembrar_cuentas_portal.py"
+        owner: root
+        group: root
+        mode: '0600'
+      when: banksec_portal | bool
+
+    - name: Copiar el sembrador al contenedor de la aplicación
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - -p
+          - "{{ proyecto_banksec }}"
+          - -f
+          - compose.yaml
+          - -f
+          - compose.portal.yaml
+          - --env-file
+          - .env
+          - --env-file
+          - .env.portal
+          - cp
+          - sembrar_cuentas_portal.py
+          - app:/tmp/sembrar_cuentas_portal.py
+      args:
+        chdir: "{{ destino_banksec }}"
+      changed_when: false
+      when: banksec_portal | bool
+
+    - name: Crear dos cuentas ficticias por rol sin alterar las existentes
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - -p
+          - "{{ proyecto_banksec }}"
+          - -f
+          - compose.yaml
+          - -f
+          - compose.portal.yaml
+          - --env-file
+          - .env
+          - --env-file
+          - .env.portal
+          - exec
+          - -T
+          - app
+          - python
+          - /tmp/sembrar_cuentas_portal.py
+        stdin: "{{ cuentas_prueba_portal_con_password | to_json }}"
+      args:
+        chdir: "{{ destino_banksec }}"
+      register: resultado_sembrado_cuentas_portal
+      changed_when: "'Cuentas creadas: 0.' not in resultado_sembrado_cuentas_portal.stdout"
+      no_log: true
+      when: banksec_portal | bool
 
   handlers:
     - name: Recargar proxy interno

@@ -9,9 +9,19 @@ nodos en dos segmentos privados.
 - **Verificado en KVM.** BSR-LINUX01 con el portal BankSec y MariaDB,
   BSR-WINDOWS01 con Active Directory y DNS, y reconstrucción de una instancia
   independiente del portal con disco y volumen propios.
-- **Pendiente en KVM.** Despliegue y comprobación de Zabbix y OSINT en
-  BSR-SECURITY01, integración de los nodos restantes y validación con la cámara
-  física.
+- **Monitoreo verificado en KVM.** Zabbix en BSR-SECURITY01 recibe
+  `agent.ping` y `system.uptime` de BSR-LINUX01 y BSR-WINDOWS01. El receptor
+  local de Security01 registró los avisos de apertura y recuperación.
+- **Acceso de dominio verificado en KVM.** BSR-LINUX01 está unido a
+  `ad.bancolitoral.lab`. Se comprobaron dos sesiones SSH nuevas, una con
+  la clave de `debian` y otra con la contraseña de `usuario.prueba`.
+- **OSINT verificado en KVM.** El panel de Security01 enlaza cuatro archivos
+  comprobados por HTTP y SHA-256 desde el anfitrión y BSR-LINUX01.
+- **Servicios base de Utilidades01 verificados.** El portal, la pasarela TLS
+  y la descarga de ejemplo se construyen y se instalan mediante el
+  [procedimiento offline de Utilidades01](docs/utilidades01-kvm.md).
+- **Pendiente en KVM.** Integración de los servicios de Utilidades y validación
+  con la cámara física.
 - Las guías detallan los lotes offline necesarios. Las cajas, imágenes,
   credenciales y materiales de evaluación se conservan fuera del repositorio.
 
@@ -28,6 +38,10 @@ nodos en dos segmentos privados.
 | Publicación de materiales ficticios en Security01 | `configuracion/osint.yml` |
 | Retransmisión HLS en Camera01 | `configuracion/camara.yml` |
 | Preparación del simulador de registro local | `configuracion/registro-local.yml` |
+| Playbooks para añadir configuración a cinco VMs | [`docs/configurar-maquinas-ansible.md`](docs/configurar-maquinas-ansible.md) |
+| Estado reportado de los 23 casos antes de cargarlos en KVM | [`docs/estado-casos-vulnerables-migracion.md`](docs/estado-casos-vulnerables-migracion.md) |
+| Revisión de los entregables de documentación del proyecto | [`docs/checklist-documentacion-proyecto.md`](docs/checklist-documentacion-proyecto.md) |
+| Preparación de BL-06A con una clave SSH compartida | [`docs/bl06a-clave-compartida.md`](docs/bl06a-clave-compartida.md) |
 
 ## Redes del clon
 
@@ -84,6 +98,30 @@ deshabilitada, el repositorio montado en solo lectura y un directorio local
 escribible para `VAGRANT_HOME`. La caja registrada se guarda en ese
 directorio. El contenedor de validación puede operar sin acceso a KVM ni al
 socket de libvirt.
+
+## Debian auxiliares con Docker
+
+Los perfiles `seguridad`, `camara`, `utilidades01` y `utilidades02` usan la
+misma caja Debian 13. Cada VM conserva su disco, su ISO de cloud-init y su
+clave SSH. El inventario establece la IP, la MAC y el segmento privado de
+cada perfil. Los perfiles requieren la caja Debian registrada, el agente de
+QEMU y las redes libvirt activas como se describe arriba.
+
+Con el lote offline de Docker del piloto preparado, ejecuta estos pasos
+para cada perfil que necesites. Sustituye `camara` por el perfil correspondiente.
+
+```sh
+sh aprovisionamiento/vagrant_debian.sh camara preparar
+sh aprovisionamiento/vagrant_debian.sh camara validate
+sh aprovisionamiento/vagrant_debian.sh camara up
+sh aprovisionamiento/aprovisionar_debian_docker.sh camara
+```
+
+El aprovisionamiento compara el segmento, la MAC y la IP con libvirt,
+verifica la clave SSH a través del agente de QEMU y comprueba los SHA-256
+de los paquetes en el anfitrión y en la VM. Docker queda habilitado al
+arrancar. La comprobación final exige cero imágenes y cero contenedores.
+Para liberar memoria, ejecuta `sh aprovisionamiento/vagrant_debian.sh camara halt`.
 
 ## Primer arranque, cuando se autorice
 
@@ -256,6 +294,14 @@ la aplicación mínima se conserva para recuperar ese despliegue. Usar
 `/health/db` se verifica por la red Docker interna y devuelve `404` desde
 el proxy HTTPS, conforme al control de la aplicación.
 
+Al desplegar el perfil completo se crea una cuenta administradora ficticia y
+dos cuentas ficticias para cada uno de los roles empleado, auditor y cliente.
+La cuenta `admin.demo01` usa la contraseña ficticia `admin`. Las demás
+contraseñas se generan una sola vez y se guardan con permisos `0600` en
+`artefactos/banksec-portal/cuentas-iniciales.json`, excluido de Git. El
+playbook conserva esas credenciales en ejecuciones posteriores y no cambia
+las cuentas que ya existan.
+
 Desde el anfitrión, comprobar el inicio de sesión con una cuenta de prueba:
 
 ```sh
@@ -365,6 +411,12 @@ Los servicios se nombran por su función. El catálogo privado mantiene los
 códigos de la consigna. `BankSec` identifica la instalación anterior y sus
 registros históricos.
 
+## Zabbix en Security01
+
+La [guía de Zabbix en KVM](docs/zabbix-kvm.md) describe el lote offline,
+el aprovisionamiento del servidor y de los agentes Linux y Windows, y la
+consulta del panel por un túnel SSH.
+
 ## Materiales de Security01, Camera01 y Utilidades02
 
 Estos playbooks se aplican por separado al inventario del clon. Antes de
@@ -373,12 +425,21 @@ de rutas por defecto IPv4 e IPv6.
 
 | Playbook | Archivos y requisitos | Resultado esperado |
 |---|---|---|
-| `configuracion/osint.yml` | Apache instalado con los paquetes offline. Depositar la ficha PDF, el correo EML, el índice y el bundle en `artefactos/osint/` con sus nombres originales. | Valida sus SHA-256, ajusta el DNS que muestra el índice y comprueba HTTP 200 para los cuatro archivos. |
+| `configuracion/osint.yml` | Apache instalado con los paquetes offline. Depositar la ficha PDF, el correo EML, el índice y el bundle en `artefactos/osint/` con sus nombres originales. | Publica los cuatro originales y el panel de comunicados en `/osint/`. Descarga cada archivo desde el anfitrión y compara su SHA-256 con el manifiesto del playbook. |
 | `configuracion/camara.yml` | Binario Linux de MediaMTX 1.22.1 para la arquitectura de Camera01 en `artefactos/mediamtx/mediamtx`. Proporcionar `mediamtx_sha256` con la suma del binario validado. La variable opcional `vault_mediamtx_fuente` recibe la URL RTSP desde Ansible Vault. | Instala y habilita el servicio. HLS escucha en la IP de Camera01 y autoriza lectura desde Linux01. La reproducción se verifica con la cámara conectada y el proxy del portal configurado. |
-| `configuracion/registro-local.yml` | Guardar el `simulador.c` y `registro-senuelo.log` de la revisión verificada en `artefactos/registro-local/`. | Coteja los hashes y copia los dos archivos. La compilación, la ejecución y la prueba de detección son pasos manuales. |
+| `configuracion/registro-local.yml` | Preparar el [lote de BL-13](docs/zabbix-kvm.md#comprobaciones-defensivas-de-bl-12-y-bl-13) en `artefactos/registro-local/`. | Instala en Utilidades02 el simulador, el señuelo y su manifiesto verificado. En Security01, `configuracion/qa-bl12-bl13.yml` comprueba la detección y el control defensivo de disponibilidad. |
 
 El directorio `artefactos/` se mantiene fuera de Git. El material OSINT y
 la simulación se obtienen del paquete privado de entrega. La URL de la
 cámara se guarda en un archivo Vault fuera del repositorio, por ejemplo
 `configuracion/vault.yml`. Puede omitirse para preparar MediaMTX antes de
 conectar el hardware.
+
+El panel OSINT de KVM está en `http://192.168.152.30/osint/` y no requiere
+inicio de sesión dentro de la red de Operación. La página muestra la IP
+del DNS del inventario KVM. El índice de texto conserva la IP del entorno
+original para mantener su SHA-256.
+
+La publicación y la descarga de los cuatro materiales quedaron registradas
+en `artefactos/evidencias/osint-publicacion-kvm.log`. La comprobación desde
+la red del laboratorio quedó en `artefactos/evidencias/osint-desde-linux01-kvm.log`.

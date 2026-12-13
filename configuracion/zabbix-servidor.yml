@@ -1,0 +1,175 @@
+---
+- name: Aprovisionar Zabbix PostgreSQL y la interfaz local
+  hosts: bsr-security01
+  become: true
+  gather_facts: true
+  vars:
+    zabbix_lote: "{{ playbook_dir }}/../artefactos/zabbix-offline"
+    zabbix_manifiesto: SHA256SUMS-servidor
+    zabbix_debs: security-debs
+    zabbix_archivo: security-debs.tar
+    zabbix_lineas: >-
+      {{ lookup('ansible.builtin.file', zabbix_lote + '/' + zabbix_manifiesto).splitlines()
+         | select('search', ' security-debs/[^/]+[.]deb$') | list }}
+  tasks:
+    - name: Confirmar la Debian privada de Security01
+      ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
+    - name: Instalar el servidor desde el lote verificado
+      ansible.builtin.import_tasks: tareas/zabbix-paquetes.yml
+    - name: Habilitar PostgreSQL
+      ansible.builtin.systemd_service:
+        name: postgresql
+        state: started
+        enabled: true
+    - name: Crear el rol y la base de datos de Zabbix
+      ansible.builtin.shell: |
+        set -eu
+        export LC_ALL=C
+        if [ "$(runuser -u postgres -- psql -Atqc "SELECT 1 FROM pg_roles WHERE rolname = 'zabbix'")" != 1 ]; then
+            runuser -u postgres -- psql -v ON_ERROR_STOP=1 -v clave="$ZABBIX_DB_PASSWORD" <<'SQL'
+        CREATE ROLE zabbix LOGIN PASSWORD :'clave';
+        SQL
+            echo creado
+        fi
+        if [ "$(runuser -u postgres -- psql -Atqc "SELECT 1 FROM pg_database WHERE datname = 'zabbix'")" != 1 ]; then
+            runuser -u postgres -- createdb --owner=zabbix zabbix
+            echo creado
+        fi
+      environment:
+        ZABBIX_DB_PASSWORD: "{{ lookup('ansible.builtin.password', zabbix_lote + '/db.password', chars=['ascii_letters', 'digits']) }}"
+      register: zabbix_db
+      changed_when: "'creado' in zabbix_db.stdout_lines"
+      no_log: true
+    - name: Importar la estructura inicial de PostgreSQL en una transacción
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -euo pipefail
+          if [[ $(runuser -u zabbix -- psql -d zabbix -Atqc "SELECT to_regclass('public.dbversion')") != dbversion ]]; then
+              dir=/usr/share/zabbix-server-pgsql
+              zcat "$dir/schema.sql.gz" "$dir/images.sql.gz" "$dir/data.sql.gz" |
+                  runuser -u zabbix -- psql -1 -v ON_ERROR_STOP=1 -q -d zabbix
+              echo importado
+          fi
+      register: zabbix_sql
+      changed_when: "'importado' in zabbix_sql.stdout_lines"
+    - name: Configurar el servidor con escucha local
+      ansible.builtin.copy:
+        dest: /etc/zabbix/zabbix_server.conf
+        owner: root
+        group: zabbix
+        mode: '0640'
+        content: |
+          LogType=system
+          PidFile=/run/zabbix/zabbix_server.pid
+          ListenIP=127.0.0.1
+          DBHost=127.0.0.1
+          DBName=zabbix
+          DBUser=zabbix
+          DBPassword={{ lookup('ansible.builtin.password', zabbix_lote + '/db.password', chars=['ascii_letters', 'digits']) }}
+          AlertScriptsPath=/usr/lib/zabbix/alertscripts
+      no_log: true
+      notify: Reiniciar Zabbix
+    - name: Configurar la conexión del frontend a PostgreSQL
+      ansible.builtin.copy:
+        dest: /etc/zabbix/zabbix.conf.php
+        owner: root
+        group: www-data
+        mode: '0640'
+        content: |
+          <?php
+          $DB['TYPE'] = 'POSTGRESQL';
+          $DB['SERVER'] = '127.0.0.1';
+          $DB['PORT'] = '0';
+          $DB['DATABASE'] = 'zabbix';
+          $DB['USER'] = 'zabbix';
+          $DB['PASSWORD'] = '{{ lookup("ansible.builtin.password", zabbix_lote + "/db.password", chars=["ascii_letters", "digits"]) }}';
+          $ZBX_SERVER = '127.0.0.1';
+          $ZBX_SERVER_PORT = '10051';
+          $ZBX_SERVER_NAME = 'Banco Litoral KVM';
+      no_log: true
+    - name: Restringir el panel de Zabbix a la propia VM
+      ansible.builtin.copy:
+        dest: /etc/apache2/conf-available/banco-zabbix.conf
+        mode: '0644'
+        content: |
+          Alias /zabbix /usr/share/zabbix
+          <Directory /usr/share/zabbix>
+              Options -Indexes
+              AllowOverride None
+              Require local
+              php_value date.timezone America/Mexico_City
+              php_value post_max_size 16M
+              php_value max_execution_time 300
+              php_value max_input_time 300
+          </Directory>
+      notify: Recargar Apache
+    - name: Habilitar el sitio local de Zabbix
+      ansible.builtin.command: a2enconf banco-zabbix
+      args:
+        creates: /etc/apache2/conf-enabled/banco-zabbix.conf
+      notify: Recargar Apache
+    - name: Habilitar el servidor Zabbix y Apache
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+      loop:
+        - zabbix-server
+        - apache2
+    - name: Aplicar la configuración
+      ansible.builtin.meta: flush_handlers
+    - name: Cotejar la versión de la API local
+      ansible.builtin.uri:
+        url: http://127.0.0.1/zabbix/api_jsonrpc.php
+        method: POST
+        body_format: json
+        body:
+          jsonrpc: "2.0"
+          method: apiinfo.version
+          params: []
+          id: 1
+      register: api_zabbix
+      until: api_zabbix.status == 200 and api_zabbix.json.result is defined
+      delay: 3
+      retries: 8
+    - name: Mostrar la versión de Zabbix
+      ansible.builtin.debug:
+        var: api_zabbix.json.result
+    - name: Preparar la contraseña administrativa del clon
+      ansible.builtin.copy:
+        dest: /etc/zabbix/banco-admin.password
+        content: "{{ lookup('ansible.builtin.password', zabbix_lote + '/admin.password', chars=['ascii_letters', 'digits']) }}\n"
+        owner: root
+        group: root
+        mode: '0600'
+      no_log: true
+    - name: Instalar el verificador del inventario Zabbix
+      ansible.builtin.copy:
+        src: zabbix-inventario.py
+        dest: /opt/banco-litoral/zabbix/inventario.py
+        owner: root
+        mode: '0644'
+    - name: Registrar los agentes y esperar dos muestras de cada métrica
+      ansible.builtin.command:
+        argv:
+          - python3
+          - /opt/banco-litoral/zabbix/inventario.py
+          - "BSR-LINUX01={{ hostvars['bsr-linux01'].ansible_host }}"
+          - "BSR-WINDOWS01={{ hostvars['bsr-windows01'].ansible_host }}"
+      register: zabbix_metricas
+      changed_when: false
+      when: zabbix_verificar_agentes | default(true) | bool
+    - name: Mostrar las métricas verificadas
+      ansible.builtin.debug:
+        var: zabbix_metricas.stdout_lines
+      when: zabbix_verificar_agentes | default(true) | bool
+  handlers:
+    - name: Reiniciar Zabbix
+      ansible.builtin.systemd_service:
+        name: zabbix-server
+        state: restarted
+    - name: Recargar Apache
+      ansible.builtin.systemd_service:
+        name: apache2
+        state: reloaded

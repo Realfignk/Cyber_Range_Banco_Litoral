@@ -14,6 +14,14 @@
     - ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
     - ansible.builtin.import_tasks: tareas/validar_artefactos.yml
   tasks:
+    - name: Verificar el simulador compilado en el controlador
+      ansible.builtin.command:
+        cmd: sha256sum --strict -c SHA256SUMS
+        chdir: "{{ registro_directorio }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
     - name: Preparar el directorio del material de prueba
       ansible.builtin.file:
         path: /opt/banco-litoral/registro-local
@@ -30,3 +38,23 @@
         group: root
         mode: "0644"
       loop: "{{ artefactos_requeridos }}"
+
+    - name: Instalar el binario de la simulación y su manifiesto
+      ansible.builtin.copy:
+        src: "{{ registro_directorio }}/{{ item }}"
+        dest: "/opt/banco-litoral/registro-local/{{ item }}"
+        owner: root
+        group: root
+        mode: "{{ '0755' if item == 'simulador' else '0644' }}"
+      loop: [simulador, SHA256SUMS]
+
+    - name: Comprobar los SHA-256 de la revisión instalada
+      ansible.builtin.command:
+        cmd: sha256sum --strict -c SHA256SUMS
+        chdir: /opt/banco-litoral/registro-local
+      register: registro_verificado
+      changed_when: false
+
+    - name: Mostrar los archivos verificados
+      ansible.builtin.debug:
+        var: registro_verificado.stdout_lines

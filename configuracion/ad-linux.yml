@@ -1,0 +1,213 @@
+---
+- name: Incorporar BSR-LINUX01 de KVM al dominio
+  hosts: bsr-linux01
+  become: true
+  gather_facts: true
+  vars:
+    banco_ad_lote: "{{ playbook_dir }}/../artefactos/ad-linux"
+    banco_ad_paquetes: >-
+      {{ lookup('ansible.builtin.file', banco_ad_lote + '/SHA256SUMS').splitlines()
+         | select('search', ' debs/[^/]+[.]deb$') | list }}
+    banco_ad_destino: /opt/banco-litoral/ad-linux
+    banco_ad_dc: "bsr-windows01.{{ banco_dominio_ad }}"
+    banco_ad_usuario_ssh: "usuario.prueba@{{ banco_dominio_ad }}"
+    banco_ad_credenciales: "{{ playbook_dir }}/../artefactos/windows/bsr-windows01/winrm-dominio.vars.yml"
+  tasks:
+    - name: Confirmar la Debian aislada del clon
+      ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
+
+    - name: Verificar los SHA-256 del lote offline
+      ansible.builtin.command:
+        cmd: sha256sum --strict -c SHA256SUMS
+        chdir: "{{ banco_ad_lote }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+    - name: Crear el directorio de paquetes
+      ansible.builtin.file:
+        path: "{{ banco_ad_destino }}"
+        state: directory
+        owner: root
+        mode: '0755'
+
+    - name: Comprobar si los paquetes ya están en la VM
+      ansible.builtin.command:
+        cmd: sha256sum --strict --status -c -
+        chdir: "{{ banco_ad_destino }}"
+        stdin: "{{ banco_ad_paquetes | join('%c' | format(10)) }}"
+      register: banco_ad_paquetes_presentes
+      changed_when: false
+      failed_when: false
+
+    - name: Copiar y extraer el lote offline
+      ansible.builtin.unarchive:
+        src: "{{ banco_ad_lote }}/paquetes.tar"
+        dest: "{{ banco_ad_destino }}"
+        owner: root
+      when: banco_ad_paquetes_presentes.rc != 0
+
+    - name: Comprobar paquetes antes de instalar
+      ansible.builtin.command:
+        cmd: sha256sum --strict -c -
+        chdir: "{{ banco_ad_destino }}"
+        stdin: "{{ banco_ad_paquetes | join('%c' | format(10)) }}"
+      changed_when: false
+
+    - name: Instalar adcli SSSD y Kerberos sin consultar repositorios
+      ansible.builtin.command:
+        argv: >-
+          {{ ['apt-get', '-y', '--no-install-recommends', '-o', 'Dir::Etc::sourcelist=/dev/null',
+              '-o', 'Dir::Etc::sourceparts=-', 'install']
+             + (banco_ad_paquetes | map('split') | map('last')
+                | map('regex_replace', '^', banco_ad_destino + '/') | list) }}
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+        LC_ALL: C
+      register: banco_ad_apt
+      changed_when: "'0 upgraded, 0 newly installed, 0 to remove' not in banco_ad_apt.stdout"
+
+    - name: Crear el directorio de configuración de systemd-resolved
+      ansible.builtin.file:
+        path: /etc/systemd/resolved.conf.d
+        state: directory
+        mode: '0755'
+
+    - name: Resolver el dominio desde el DNS de Windows en KVM
+      ansible.builtin.copy:
+        dest: /etc/systemd/resolved.conf.d/90-banco-ad.conf
+        content: |
+          [Resolve]
+          DNS={{ hostvars['bsr-windows01'].ansible_host }}
+          Domains=~{{ banco_dominio_ad }}
+          FallbackDNS=
+        mode: '0644'
+      notify: Recargar el DNS de la Debian
+
+    - name: Aplicar el DNS antes de consultar el dominio
+      ansible.builtin.meta: flush_handlers
+
+    - name: Comprobar el registro LDAP por el resolvedor del sistema
+      ansible.builtin.command: "resolvectl query --type=SRV _ldap._tcp.dc._msdcs.{{ banco_dominio_ad }}"
+      register: banco_ad_srv
+      changed_when: false
+      failed_when: banco_ad_srv.rc != 0 or banco_ad_dc not in banco_ad_srv.stdout
+
+    - name: Configurar el reino Kerberos del laboratorio
+      ansible.builtin.copy:
+        dest: /etc/krb5.conf
+        mode: '0644'
+        content: |
+          [libdefaults]
+              default_realm = {{ banco_dominio_ad | upper }}
+              dns_lookup_kdc = true
+              rdns = false
+          [domain_realm]
+              .{{ banco_dominio_ad }} = {{ banco_dominio_ad | upper }}
+              {{ banco_dominio_ad }} = {{ banco_dominio_ad | upper }}
+
+    - name: Comprobar la credencial de máquina existente
+      ansible.builtin.command: "adcli testjoin --domain={{ banco_dominio_ad }} --domain-controller={{ banco_ad_dc }}"
+      register: banco_ad_union
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar la cuenta de máquina en el dominio
+      ansible.builtin.command:
+        argv:
+          - adcli
+          - join
+          - "--domain={{ banco_dominio_ad }}"
+          - "--domain-controller={{ banco_ad_dc }}"
+          - "--computer-name={{ inventory_hostname | upper }}"
+          - "--host-fqdn={{ inventory_hostname }}.{{ banco_dominio_ad }}"
+          - "--login-user={{ banco_ad_usuario_union | default('Administrator') }}"
+          - --stdin-password
+        stdin: >-
+          {{ banco_ad_clave_union if banco_ad_clave_union is defined else
+             (lookup('ansible.builtin.file', banco_ad_credenciales) | from_yaml).ansible_password }}
+      no_log: true
+      when: banco_ad_union.rc != 0
+
+    - name: Verificar la cuenta de máquina contra el controlador de KVM
+      ansible.builtin.command: "adcli testjoin --domain={{ banco_dominio_ad }} --domain-controller={{ banco_ad_dc }}"
+      changed_when: false
+
+    - name: Configurar SSSD y autorizar únicamente el usuario de prueba del dominio
+      ansible.builtin.copy:
+        dest: /etc/sssd/sssd.conf
+        owner: root
+        group: root
+        mode: '0600'
+        content: |
+          [sssd]
+          config_file_version = 2
+          services = nss, pam
+          domains = {{ banco_dominio_ad }}
+
+          [domain/{{ banco_dominio_ad }}]
+          id_provider = ad
+          auth_provider = ad
+          ad_domain = {{ banco_dominio_ad }}
+          ad_server = {{ banco_ad_dc }}
+          krb5_realm = {{ banco_dominio_ad | upper }}
+          use_fully_qualified_names = true
+          access_provider = simple
+          simple_allow_users = {{ banco_ad_usuario_ssh }}
+          cache_credentials = false
+          fallback_homedir = /home/%u@%d
+          default_shell = /bin/bash
+      notify: Reiniciar SSSD
+
+    - name: Habilitar SSSD
+      ansible.builtin.systemd_service:
+        name: sssd.service
+        enabled: true
+        state: started
+
+    - name: Aplicar SSSD y el resolvedor
+      ansible.builtin.meta: flush_handlers
+
+    - name: Confirmar que NSS resuelve el usuario de prueba
+      ansible.builtin.command: "id {{ banco_ad_usuario_ssh }}"
+      register: banco_ad_identidad
+      changed_when: false
+      retries: 5
+      delay: 2
+      until: banco_ad_identidad.rc == 0
+
+    - name: Habilitar la creación de hogares para usuarios de dominio
+      ansible.builtin.command: pam-auth-update --enable mkhomedir
+      changed_when: false
+
+    - name: Habilitar contraseña SSH únicamente para la cuenta de prueba
+      ansible.builtin.blockinfile:
+        path: /etc/ssh/sshd_config
+        marker: "# {mark} Banco Litoral KVM"
+        block: |
+          Match User {{ banco_ad_usuario_ssh }}
+              PasswordAuthentication yes
+              AuthenticationMethods password
+        insertafter: EOF
+        validate: '/usr/sbin/sshd -t -f %s'
+      notify: Recargar SSH
+
+    - name: Aplicar SSH antes de abrir una conexión nueva
+      ansible.builtin.meta: flush_handlers
+
+    - name: Mostrar la identidad de la cuenta en el sistema
+      ansible.builtin.debug:
+        var: banco_ad_identidad.stdout
+  handlers:
+    - name: Recargar el DNS de la Debian
+      ansible.builtin.systemd_service:
+        name: systemd-resolved.service
+        state: restarted
+    - name: Reiniciar SSSD
+      ansible.builtin.systemd_service:
+        name: sssd.service
+        state: restarted
+    - name: Recargar SSH
+      ansible.builtin.systemd_service:
+        name: ssh.service
+        state: reloaded

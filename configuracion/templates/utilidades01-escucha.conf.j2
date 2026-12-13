@@ -1,0 +1,2 @@
+listen {{ ansible_host }}:{{ item.puerto }} ssl;
+server_name {{ inventory_hostname }}.{{ banco_dominio_ad }};

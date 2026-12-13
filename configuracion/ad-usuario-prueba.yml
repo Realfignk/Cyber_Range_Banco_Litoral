@@ -1,0 +1,49 @@
+---
+- name: Preparar una cuenta de prueba en el AD de KVM
+  hosts: bsr-windows01
+  gather_facts: true
+  vars:
+    banco_ad_secreto_prueba: "{{ playbook_dir }}/../artefactos/ad-linux/usuario-prueba.password"
+  tasks:
+    - name: Confirmar que Windows tiene la IP privada de KVM
+      ansible.builtin.assert:
+        that: ansible_host in ansible_facts.ip_addresses
+    - name: Generar una contraseña privada del anfitrión si falta
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import os
+            import secrets
+            import sys
+
+            with os.fdopen(os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as archivo:
+                archivo.write("Aa9!" + secrets.token_urlsafe(28) + "\n")
+          - "{{ banco_ad_secreto_prueba }}"
+        creates: "{{ banco_ad_secreto_prueba }}"
+      delegate_to: localhost
+      become: false
+      no_log: true
+    - name: Crear la cuenta sin privilegios cuando todavía no existe
+      ansible.windows.win_powershell:
+        script: |
+          param([SecureString]$Clave, [string]$Dominio)
+          $ErrorActionPreference = 'Stop'
+          $ad = Get-ADDomain
+          if ($ad.DNSRoot -ne $Dominio) { throw 'El dominio no coincide con el inventario KVM' }
+          $usuario = Get-ADUser -LDAPFilter '(sAMAccountName=usuario.prueba)'
+          if ($usuario) {
+              if (!$usuario.Enabled) { throw 'La cuenta de prueba existente está deshabilitada' }
+              $Ansible.Changed = $false
+              return
+          }
+          New-ADUser -Name 'Usuario Prueba' -SamAccountName 'usuario.prueba' `
+              -UserPrincipalName "usuario.prueba@$Dominio" -AccountPassword $Clave `
+              -Enabled $true -ChangePasswordAtLogon $false `
+              -Description 'Cuenta de prueba SSH del laboratorio KVM'
+        parameters:
+          Dominio: "{{ banco_dominio_ad }}"
+        sensitive_parameters:
+          - name: Clave
+            value: "{{ lookup('ansible.builtin.file', banco_ad_secreto_prueba) }}"

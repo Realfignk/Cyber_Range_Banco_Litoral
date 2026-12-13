@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comunicados y archivos | Banco Litoral</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #142938; background: #eef3f4; }
+    * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.55; }
+    .wrap { width: min(100% - 2.5rem, 57rem); margin-inline: auto; }
+    header { background: #102d38; color: #fff; border-bottom: .25rem solid #35b6a5; padding-block: 1rem; }
+    .marca { font-family: Georgia, serif; font-size: 1.35rem; }
+    main { padding-block: clamp(2rem, 5vw, 4rem); }
+    h1 { font: 600 clamp(2.1rem, 6vw, 3.4rem)/1.08 Georgia, serif; margin: 0 0 .8rem; }
+    p { margin: 0; }
+    .introduccion { color: #425963; }
+    ul { list-style: none; padding: 0; margin: 1.8rem 0; display: grid; gap: .75rem; }
+    li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 1.25rem;
+         background: #fff; border: 1px solid #cfdbde; border-radius: .55rem; padding: 1rem 1.2rem; }
+    h2 { margin: 0 0 .2rem; font-size: 1.05rem; }
+    li p, aside { color: #425963; font-size: .93rem; }
+    a { color: #00584f; font-weight: 650; padding: .5rem .75rem; border-radius: .35rem;
+        background: #e3f3ef; text-underline-offset: .2em; white-space: nowrap; justify-self: start; }
+    a:hover { background: #c8e9e1; }
+    a:focus-visible { outline: 3px solid #136a60; outline-offset: 3px; }
+    aside { border-top: 1px solid #cbd8dc; padding-top: 1rem; }
+    @media (max-width: 34rem) { li { grid-template-columns: 1fr; gap: .7rem; } }
+  </style>
+</head>
+<body>
+  <header><div class="wrap marca">Banco Litoral</div></header>
+  <main class="wrap">
+    <h1>Comunicados y archivos</h1>
+    <p class="introduccion">Material ficticio del laboratorio académico.</p>
+    <ul aria-label="Archivos disponibles">
+{% for archivo in osint_archivos %}
+      <li>
+        <div>
+          <h2>{{ archivo.titulo | e }}</h2>
+          <p>{{ archivo.descripcion | e }}</p>
+        </div>
+        <a href="{{ archivo.nombre | e }}" download
+           aria-label="Descargar {{ archivo.titulo | e }} en formato {{ archivo.formato | e }}">Descargar {{ archivo.formato | e }}</a>
+      </li>
+{% endfor %}
+    </ul>
+    <p><a href="ejercicio-correo.txt">Consultar el ejercicio de verificación de correo</a></p>
+    <aside>DNS interno del laboratorio KVM <strong>{{ hostvars['bsr-windows01'].ansible_host | e }}</strong></aside>
+  </main>
+</body>
+</html>

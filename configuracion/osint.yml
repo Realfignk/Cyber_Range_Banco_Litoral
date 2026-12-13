@@ -7,12 +7,24 @@
     osint_directorio: "{{ playbook_dir }}/../artefactos/osint"
     osint_archivos:
       - nombre: ficha-banco-litoral.pdf
+        titulo: Ficha institucional
+        descripcion: Documento BL-COM-001 con la ficha y sus metadatos.
+        formato: PDF
         sha256: bb0a6e3336ed71b0532494cc516508b651ee3d9d252e7c7190c5b58abbfb6343
       - nombre: correo-interno-banco-litoral.eml
+        titulo: Aviso de publicación
+        descripcion: Correo ficticio en su formato original, con cabeceras.
+        formato: EML
         sha256: 5d791d666e189a4b2414833513855b343303ede28ebe5306f0e2051e5b5a52ee
       - nombre: indice-osint.txt
+        titulo: Índice de fuentes
+        descripcion: Referencia original del ejercicio, con el DNS de su entorno inicial.
+        formato: TXT
         sha256: abbe511223da0533a063e1dc73713a9043eb6693c470e8f38aae34959570389a
       - nombre: repositorio-banco-litoral.bundle
+        titulo: Historial de publicación
+        descripcion: Repositorio Git ficticio con las revisiones del comunicado.
+        formato: Git bundle
         sha256: b140ff2af4b81eb0d308788e62192badcfee76d8110fa131aaf2856e3ffd5946
   pre_tasks:
     - ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
@@ -45,6 +57,7 @@
           - item.stat.isreg | default(false)
           - (item.stat.checksum | default('')) == item.item.sha256
         fail_msg: "Falta {{ item.item.nombre }} o su SHA-256 no coincide."
+        quiet: true
       loop: "{{ osint_origen.results }}"
       loop_control:
         label: "{{ item.item.nombre }}"
@@ -65,14 +78,21 @@
         group: root
         mode: "0644"
       loop: "{{ osint_archivos }}"
-      when: item.nombre != 'indice-osint.txt'
+      loop_control:
+        label: "{{ item.nombre }}"
 
-    - name: Publicar el índice con el DNS del clon
+    - name: Publicar el panel de comunicados y archivos
+      ansible.builtin.template:
+        src: osint-comunicados.html.j2
+        dest: /var/www/html/osint/index.html
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Publicar la consigna de BL-14 para el participante
       ansible.builtin.copy:
-        content: >-
-          {{ lookup('ansible.builtin.file', osint_directorio ~ '/indice-osint.txt', rstrip=False)
-             | replace('DNS interno: 192.168.20.20', 'DNS interno: ' ~ hostvars['bsr-windows01'].ansible_host) }}
-        dest: /var/www/html/osint/indice-osint.txt
+        src: osint-ejercicio-correo.txt
+        dest: /var/www/html/osint/ejercicio-correo.txt
         owner: root
         group: root
         mode: "0644"
@@ -83,10 +103,86 @@
         enabled: true
         state: started
 
-    - name: Verificar la respuesta HTTP de cada archivo
+    - name: Verificar el panel HTTP desde el anfitrión
       ansible.builtin.uri:
-        url: "http://{{ ansible_host }}/osint/{{ item.nombre }}"
-        method: HEAD
+        url: "http://{{ ansible_host }}/osint/"
         status_code: 200
+        follow_redirects: none
         use_proxy: false
+        return_content: true
+      delegate_to: localhost
+      become: false
+      register: osint_panel
+
+    - name: Confirmar que el panel enlaza los cuatro materiales
+      ansible.builtin.assert:
+        that: ('href="' ~ item.nombre ~ '"') in osint_panel.content
+        quiet: true
       loop: "{{ osint_archivos }}"
+      loop_control:
+        label: "{{ item.nombre }}"
+
+    - name: Descargar y cotejar la consigna pública de BL-14
+      ansible.builtin.uri:
+        url: "http://{{ ansible_host }}/osint/ejercicio-correo.txt"
+        status_code: 200
+        follow_redirects: none
+        return_content: true
+        use_proxy: false
+      delegate_to: localhost
+      become: false
+      register: osint_ejercicio
+      failed_when: >-
+        osint_ejercicio.status != 200 or
+        ('href="ejercicio-correo.txt"' not in osint_panel.content) or
+        (osint_ejercicio.content | hash('sha256')) !=
+        (lookup('ansible.builtin.file', playbook_dir + '/files/osint-ejercicio-correo.txt', rstrip=False) | hash('sha256'))
+
+    - name: Descargar los archivos como los recibe el visitante y verificar su integridad
+      delegate_to: localhost
+      become: false
+      block:
+        - name: Crear un directorio temporal para las descargas
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: banco-osint-
+          register: osint_descargas
+          changed_when: false
+
+        - name: Descargar cada material por HTTP sin seguir redirecciones
+          ansible.builtin.uri:
+            url: "http://{{ ansible_host }}/osint/{{ item.nombre }}"
+            dest: "{{ osint_descargas.path }}/{{ item.nombre }}"
+            status_code: 200
+            follow_redirects: none
+            use_proxy: false
+          loop: "{{ osint_archivos }}"
+          loop_control:
+            label: "{{ item.nombre }}"
+          changed_when: false
+
+        - name: Calcular SHA-256 de los archivos descargados
+          ansible.builtin.stat:
+            path: "{{ osint_descargas.path }}/{{ item.nombre }}"
+            checksum_algorithm: sha256
+          loop: "{{ osint_archivos }}"
+          loop_control:
+            label: "{{ item.nombre }}"
+          register: osint_recibidos
+
+        - name: Comparar cada descarga con el manifiesto de publicación
+          ansible.builtin.assert:
+            that: (item.stat.checksum | default('')) == item.item.sha256
+            success_msg: "{{ item.item.nombre }} HTTP 200, SHA-256 {{ item.item.sha256 }}"
+            fail_msg: "{{ item.item.nombre }} no coincide con el SHA-256 esperado."
+            quiet: true
+          loop: "{{ osint_recibidos.results }}"
+          loop_control:
+            label: "{{ item.item.nombre }}"
+      always:
+        - name: Retirar solo las descargas temporales del anfitrión
+          ansible.builtin.file:
+            path: "{{ osint_descargas.path }}"
+            state: absent
+          when: osint_descargas.path is defined
+          changed_when: false

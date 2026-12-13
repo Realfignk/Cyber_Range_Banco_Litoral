@@ -1,0 +1,15 @@
+Banco Litoral · Servicios de Utilidades01
+
+Registro de las imágenes observadas en BSR-UTILIDADES01. Los nombres de
+entrega son propuestas de nomenclatura. Las etiquetas de origen permiten
+identificar las imágenes existentes.
+
+Servicio | Nombre de entrega | Contenedor observado | Etiqueta de origen | ID local de imagen
+Transferencia de archivos | banco-litoral-transferencia | srv-transfer | banksec-ftp:1.0 | sha256:d9dff997985826a1f0316e7716d96a0dd1ebba14e5a6b34a697f8c16852d3292
+Portal interno | banco-litoral-portal-interno | app-portal | banksec-portal:1.0 | sha256:4d7bf225bc66c62aef152574a5e708e4bc5e29be2053617123a45f316d00ab00
+Pasarela TLS | banco-litoral-pasarela-tls | gw-tls | banksec-tls:1.0 | sha256:7b0040d4353b2c271dce6bb75a47c1a62ab7af3d4667bfacfdb93fba1801c2d9
+
+Fuente: docker ps y docker inspect compartidos por el operador.
+Configuración de origen en la VM: /opt/servicios/compose.yaml.
+Los IDs identifican imágenes locales. La suma SHA-256 de cualquier archivo
+de entrega debe calcularse sobre ese archivo.

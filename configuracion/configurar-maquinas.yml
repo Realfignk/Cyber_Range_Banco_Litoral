@@ -1,0 +1,6 @@
+---
+- ansible.builtin.import_playbook: maquinas/bsr-linux01.yml
+- ansible.builtin.import_playbook: maquinas/bsr-security01.yml
+- ansible.builtin.import_playbook: maquinas/bsr-windows01.yml
+- ansible.builtin.import_playbook: maquinas/bsr-utilidades01.yml
+- ansible.builtin.import_playbook: maquinas/bsr-utilidades02.yml

@@ -1,0 +1,14 @@
+---
+- name: Configuración adicional de BSR-UTILIDADES01
+  hosts: bsr-utilidades01
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Confirmar identidad de la Debian objetivo
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'bsr-utilidades01'
+          - ansible_facts.distribution == 'Debian'
+          - ansible_host in ansible_facts.all_ipv4_addresses
+
+    # Añade aquí tareas específicas de esta máquina.

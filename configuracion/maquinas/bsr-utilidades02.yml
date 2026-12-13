@@ -1,0 +1,46 @@
+---
+- name: Configuración adicional de BSR-UTILIDADES02
+  hosts: bsr-utilidades02
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Confirmar identidad de la Debian objetivo
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'bsr-utilidades02'
+          - ansible_facts.distribution == 'Debian'
+          - ansible_host in ansible_facts.all_ipv4_addresses
+
+    # Añade aquí tareas específicas de esta máquina.
+
+    - name: Copiar validar_cuenta al directorio home de superadmin
+      ansible.builtin.copy:
+        src: files/validar_cuenta
+        dest: /home/superadmin/validar_cuenta
+        owner: superadmin
+        group: superadmin
+        mode: '0755'
+
+    - name: 1. Copiar ultimo_ESTADO_CUENTA_HIDE_TOKEN.txt a /home/superadmin/
+      ansible.builtin.copy:
+        src: files/ultimo_ESTADO_CUENTA_HIDE_TOKEN.txt
+        dest: /home/superadmin/ultimo_ESTADO_CUENTA_HIDE_TOKEN.txt
+        owner: superadmin
+        group: superadmin
+        mode: '0644'
+
+    - name: 2. Copiar ocultar_informacion.so a /usr/lib/
+      ansible.builtin.copy:
+        src: files/ocultar_informacion.so
+        dest: /usr/lib/ocultar_informacion.so
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: 3. Registrar la librería en /etc/ld.so.preload
+      ansible.builtin.copy:
+        dest: /etc/ld.so.preload
+        content: "/usr/lib/ocultar_informacion.so\n"
+        owner: root
+        group: root
+        mode: '0644'

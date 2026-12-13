@@ -1,0 +1,93 @@
+---
+- name: Configuración adicional de BSR-WINDOWS01
+  hosts: bsr-windows01
+  gather_facts: true
+  tasks:
+    - name: Confirmar identidad de Windows objetivo
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'bsr-windows01'
+          - ansible_host in ansible_facts.ip_addresses
+          - (ansible_facts.hostname | lower) == inventory_hostname
+
+    # Añade aquí tareas específicas de esta máquina.
+    # Ejemplo para editar texto:
+    # - name: Crear un archivo de configuración
+    #   ansible.windows.win_copy:
+    #     content: "configuracion: valor\n"
+    #     dest: 'C:\\ProgramData\\Banco Litoral\\config.yml'
+
+    - name: Instalar el servicio BankSec-Mantenimiento-Reportes
+      ansible.windows.win_shell: |
+        $base = "C:\BankSec\scripts"
+        $logs = "C:\BankSec\logs"
+
+        New-Item -ItemType Directory -Path $base, $logs -Force | Out-Null
+
+        $scriptContent = @'
+        $logPath = "C:\BankSec\logs\reportes.log"
+        "Ejecutado el $(Get-Date) como $(whoami)" | Out-File -Append -FilePath $logPath
+        '@
+        Set-Content -Path "$base\generar_reportes.ps1" -Value $scriptContent
+
+        icacls $base /grant "*S-1-5-11:(OI)(CI)M"
+
+        $action = New-ScheduledTaskAction -Execute "powershell.exe" `
+            -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$base\generar_reportes.ps1`""
+        $trigger = New-ScheduledTaskTrigger -Daily -At 3am
+
+        Register-ScheduledTask -TaskName "BankSec-Mantenimiento-Reportes" `
+            -Action $action -Trigger $trigger -User "SYSTEM" -RunLevel Highest -Force
+
+        Write-Host "`nPermisos efectivos de la carpeta:"
+        icacls $base
+      register: salida_permisos
+
+    - name: Mostrar permisos de la carpeta
+      ansible.builtin.debug:
+        var: salida_permisos.stdout_lines
+
+    - name: Instalar el servicio BankSec Sync
+      ansible.windows.win_shell: |
+        $base = "C:\Program Files\BankSec Sync"
+        New-Item -ItemType Directory -Path $base -Force | Out-Null
+
+        $stub = @'
+        while ($true) { Start-Sleep -Seconds 3600 }
+        '@
+        Set-Content -Path "$base\service.ps1" -Value $stub
+
+        Copy-Item "$env:Windir\System32\WindowsPowerShell\v1.0\powershell.exe" "$base\powershell.exe" -Force
+
+        $binPath = 'C:\Program Files\BankSec Sync\powershell.exe -ExecutionPolicy Bypass -File \"C:\Program Files\BankSec Sync\service.ps1\"'
+
+        sc.exe create BankSecSync binPath= $binPath start= auto obj= LocalSystem
+        sc.exe description BankSecSync "Servicio heredado de sincronizacion BankSec"
+        sc.exe qc BankSecSync
+
+    - name: Crear usuario svc_reportes y deshabilitar pre-autenticación Kerberos
+      ansible.windows.win_shell: |
+        Import-Module ActiveDirectory
+
+        $usuario = Get-ADUser -Filter "SamAccountName -eq 'svc_reportes'"
+        if (-not $usuario) {
+            New-ADUser -Name "svc_reportes" `
+                -SamAccountName "svc_reportes" `
+                -UserPrincipalName "svc_reportes@ad.bancolitoral.lab" `
+                -AccountPassword (ConvertTo-SecureString "ReportesBL07A#2024" -AsPlainText -Force) `
+                -Enabled $true `
+                -PasswordNeverExpires $true
+            Write-Host "Cuenta creada."
+        } else {
+            Write-Host "La cuenta ya existia."
+        }
+
+        Set-ADAccountControl -Identity "svc_reportes" -DoesNotRequirePreAuth $true
+
+        Get-ADUser -Identity svc_reportes -Properties DoesNotRequirePreAuth | `
+            Select-Object SamAccountName, DoesNotRequirePreAuth
+      register: salida_ad
+
+    - name: Mostrar confirmación de Active Directory
+      ansible.builtin.debug:
+        var: salida_ad.stdout_lines

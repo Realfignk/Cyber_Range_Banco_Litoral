@@ -1,0 +1,102 @@
+---
+- name: Verificar el control de disponibilidad y el simulador en Security01
+  hosts: bsr-security01
+  gather_facts: true
+  become: true
+  vars:
+    zabbix_lote: "{{ playbook_dir }}/../artefactos/zabbix-offline"
+    zabbix_manifiesto: SHA256SUMS-agentes
+    zabbix_debs: linux-debs
+    zabbix_lineas: >-
+      {{ lookup('ansible.builtin.file', zabbix_lote + '/' + zabbix_manifiesto).splitlines()
+         | select('search', ' linux-debs/[^/]+[.]deb$') | list }}
+    registro_directorio: "{{ playbook_dir }}/../artefactos/registro-local"
+    registro_destino: /opt/banco-litoral/registro-local
+    artefactos_requeridos:
+      - ruta: "{{ registro_directorio }}/simulador.c"
+        sha256: 6e3239f0b9b5374e0543d411fd01ab47583da485b2f3941dadf8999c315c3577
+      - ruta: "{{ registro_directorio }}/registro-senuelo.log"
+        sha256: 6fa4491d36c90c5a93078a8dd25ffe536f02df0981730cc7232fcccc68dda708
+  tasks:
+    - name: Confirmar la Debian aislada del clon
+      ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
+
+    - name: Confirmar la revisión de los materiales del simulador
+      ansible.builtin.import_tasks: tareas/validar_artefactos.yml
+
+    - name: Verificar el manifiesto del simulador compilado
+      ansible.builtin.command:
+        cmd: sha256sum --strict -c SHA256SUMS
+        chdir: "{{ registro_directorio }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+    - name: Instalar el agente de Zabbix local sin Internet
+      ansible.builtin.import_tasks: tareas/zabbix-paquetes.yml
+
+    - name: Restringir el agente de Security01 a loopback
+      ansible.builtin.copy:
+        dest: /etc/zabbix/zabbix_agent2.conf
+        owner: root
+        group: zabbix
+        mode: '0640'
+        content: |
+          PidFile=/run/zabbix/zabbix_agent2.pid
+          LogType=system
+          Server=127.0.0.1
+          ListenIP=127.0.0.1
+          Hostname=BSR-SECURITY01
+      notify: Reiniciar el agente local
+
+    - name: Habilitar el agente local
+      ansible.builtin.systemd_service:
+        name: zabbix-agent2
+        state: started
+        enabled: true
+
+    - name: Aplicar la escucha de loopback
+      ansible.builtin.meta: flush_handlers
+
+    - name: Preparar directorio del simulador
+      ansible.builtin.file:
+        path: "{{ registro_destino }}"
+        state: directory
+        owner: root
+        mode: '0755'
+
+    - name: Copiar los materiales y el manifiesto
+      ansible.builtin.copy:
+        src: "{{ registro_directorio }}/{{ item }}"
+        dest: "{{ registro_destino }}/{{ item }}"
+        owner: root
+        mode: "{{ '0755' if item == 'simulador' else '0644' }}"
+      loop: [simulador, simulador.c, registro-senuelo.log, SHA256SUMS]
+
+    - name: Cotejar los materiales en la VM
+      ansible.builtin.command:
+        cmd: sha256sum --strict -c SHA256SUMS
+        chdir: "{{ registro_destino }}"
+      changed_when: false
+
+    - name: Copiar el verificador
+      ansible.builtin.copy:
+        src: qa-bl12-bl13.py
+        dest: "{{ registro_destino }}/verificar.py"
+        owner: root
+        mode: '0640'
+
+    - name: Probar la detección y la respuesta ante el cupo ocupado
+      ansible.builtin.command: "python3 {{ registro_destino }}/verificar.py"
+      changed_when: false
+      register: resultado_qa
+
+    - name: Mostrar la evidencia
+      ansible.builtin.debug:
+        var: resultado_qa.stdout_lines
+
+  handlers:
+    - name: Reiniciar el agente local
+      ansible.builtin.systemd_service:
+        name: zabbix-agent2
+        state: restarted

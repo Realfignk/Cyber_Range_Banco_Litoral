@@ -1,0 +1,62 @@
+---
+- name: Comprobar las sumas del lote Debian en el controlador
+  ansible.builtin.command:
+    cmd: sha256sum --strict -c {{ zabbix_manifiesto }}
+    chdir: "{{ zabbix_lote }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+
+- name: Crear el directorio de paquetes de Zabbix en la VM
+  ansible.builtin.file:
+    path: "/opt/banco-litoral/zabbix/{{ zabbix_debs }}"
+    state: directory
+    owner: root
+    mode: '0755'
+
+- name: Copiar los paquetes listados en el manifiesto
+  ansible.builtin.copy:
+    src: "{{ zabbix_lote }}/{{ item.split()[-1] }}"
+    dest: "/opt/banco-litoral/zabbix/{{ item.split()[-1] }}"
+    owner: root
+    mode: '0644'
+  loop: "{{ [] if zabbix_archivo is defined else zabbix_lineas }}"
+  loop_control:
+    label: "{{ item.split()[-1] }}"
+
+- name: Comprobar si el contenido del lote ya está en la VM
+  ansible.builtin.command:
+    cmd: sha256sum --strict --status -c -
+    chdir: /opt/banco-litoral/zabbix
+    stdin: "{{ zabbix_lineas | join('%c' | format(10)) }}"
+  register: zabbix_lote_existente
+  changed_when: false
+  failed_when: false
+  when: zabbix_archivo is defined
+
+- name: Transferir y extraer el lote Debian como un solo archivo
+  ansible.builtin.unarchive:
+    src: "{{ zabbix_lote }}/{{ zabbix_archivo }}"
+    dest: /opt/banco-litoral/zabbix
+    owner: root
+  when: zabbix_archivo is defined and zabbix_lote_existente.rc != 0
+
+- name: Cotejar el SHA-256 de los paquetes en la VM
+  ansible.builtin.command:
+    cmd: sha256sum --strict -c -
+    chdir: /opt/banco-litoral/zabbix
+    stdin: "{{ zabbix_lineas | join('%c' | format(10)) }}"
+  changed_when: false
+
+- name: Instalar los paquetes comprobados con las fuentes APT deshabilitadas
+  ansible.builtin.command:
+    argv: >-
+      {{ ['apt-get', '-y', '--no-install-recommends', '-o', 'Dir::Etc::sourcelist=/dev/null',
+          '-o', 'Dir::Etc::sourceparts=-', 'install']
+         + (zabbix_lineas | map('split') | map('last')
+            | map('regex_replace', '^', '/opt/banco-litoral/zabbix/') | list) }}
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+    LC_ALL: C
+  register: zabbix_apt
+  changed_when: "'0 upgraded, 0 newly installed, 0 to remove' not in zabbix_apt.stdout"

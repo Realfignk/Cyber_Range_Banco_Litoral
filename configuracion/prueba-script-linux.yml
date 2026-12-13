@@ -1,0 +1,40 @@
+---
+- name: Copiar y ejecutar un script de prueba en Linux KVM
+  hosts: bsr-linux01
+  gather_facts: true
+  become: false
+  vars:
+    prueba_directorio: "{{ ansible_facts.user_dir }}/.local/share/banco-litoral/pruebas-ansible"
+    prueba_archivo: "{{ prueba_directorio }}/prueba-ssh.sh"
+  tasks:
+    - name: Confirmar la Debian privada del clon
+      ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
+
+    - name: Crear el directorio de prueba del usuario SSH
+      ansible.builtin.file:
+        path: "{{ prueba_directorio }}"
+        state: directory
+        mode: '0700'
+
+    - name: Copiar el script a Linux
+      ansible.builtin.copy:
+        src: prueba-ssh.sh
+        dest: "{{ prueba_archivo }}"
+        mode: '0700'
+
+    - name: Ejecutar el archivo copiado con el usuario de la conexión
+      ansible.builtin.command:
+        argv: ["{{ prueba_archivo }}"]
+      changed_when: false
+      register: prueba_ejecucion
+
+    - name: Verificar el equipo y el usuario efectivos
+      ansible.builtin.assert:
+        that:
+          - "'Equipo: ' ~ inventory_hostname in prueba_ejecucion.stdout_lines"
+          - "'Usuario: ' ~ ansible_facts.user_id ~ ' (UID ' ~ ansible_facts.user_uid ~ ')' in prueba_ejecucion.stdout_lines"
+          - ansible_facts.user_uid | int != 0
+
+    - name: Mostrar el resultado de la prueba
+      ansible.builtin.debug:
+        var: prueba_ejecucion.stdout_lines

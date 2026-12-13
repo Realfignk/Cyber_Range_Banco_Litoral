@@ -1,0 +1,67 @@
+---
+- name: Crear el directorio del servicio de referencias
+  ansible.builtin.file:
+    path: /opt/banco-litoral/referencias
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Copiar el protocolo compartido
+  ansible.builtin.copy:
+    src: protocolo.py
+    dest: /opt/banco-litoral/referencias/protocolo.py
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar el servicio de referencias
+
+- name: Instalar el cliente en BSR-UTILIDADES01
+  when: inventory_hostname == referencias_cliente
+  block:
+    - name: Copiar el cliente Python
+      ansible.builtin.copy:
+        src: cliente.py
+        dest: /opt/banco-litoral/referencias/cliente.py
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Instalar el lanzador del cliente con las IP del inventario
+      ansible.builtin.template:
+        src: consulta-referencias.j2
+        dest: /usr/local/bin/consulta-referencias
+        owner: root
+        group: root
+        mode: "0755"
+
+- name: Instalar y habilitar el servidor en BSR-UTILIDADES02
+  when: inventory_hostname == referencias_servidor
+  block:
+    - name: Copiar el servidor
+      ansible.builtin.copy:
+        src: servidor.py
+        backup: true
+        dest: /opt/banco-litoral/referencias/servidor.py
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reiniciar el servicio de referencias
+
+    - name: Configurar la unidad con las IP del inventario
+      ansible.builtin.template:
+        src: banco-litoral-referencias.service.j2
+        dest: /etc/systemd/system/banco-litoral-referencias.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reiniciar el servicio de referencias
+
+    - name: Aplicar cambios de la unidad
+      ansible.builtin.meta: flush_handlers
+
+    - name: Habilitar la unidad
+      ansible.builtin.systemd_service:
+        name: banco-litoral-referencias.service
+        enabled: true
+        state: started

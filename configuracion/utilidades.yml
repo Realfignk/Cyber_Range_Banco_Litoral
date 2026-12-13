@@ -1,0 +1,22 @@
+---
+- name: Preparar el servicio de referencias en el segmento de Utilidades
+  hosts: bsr-utilidades01:bsr-utilidades02
+  any_errors_fatal: true
+  gather_facts: true
+  vars:
+    referencias_cliente: bsr-utilidades01
+    referencias_servidor: bsr-utilidades02
+  pre_tasks:
+    - name: Confirmar que se está configurando la VM privada del clon
+      ansible.builtin.assert:
+        that:
+          - segmento == 'utilidades'
+          - ansible_facts.distribution == 'Debian'
+          - ansible_host in ansible_facts.all_ipv4_addresses
+          - (ansible_facts.default_ipv4 | default({}) | length) == 0
+          - (ansible_facts.default_ipv6 | default({}) | length) == 0
+          - hostvars[referencias_cliente].ansible_host != hostvars[referencias_servidor].ansible_host
+
+  roles:
+    - role: referencias
+      become: true

@@ -1,0 +1,58 @@
+---
+- name: Configuración adicional de BSR-LINUX01
+  hosts: bsr-linux01
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Confirmar identidad de la Debian objetivo
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'bsr-linux01'
+          - ansible_facts.distribution == 'Debian'
+          - ansible_host in ansible_facts.all_ipv4_addresses
+
+    # Añade aquí tareas específicas de esta máquina.
+    # Ejemplo:
+    # - name: Instalar un paquete disponible en los repositorios configurados
+    #   ansible.builtin.apt:
+    #     name: paquete
+    #     state: present
+
+    - name: 1. Crear usuario banksec_ops
+      ansible.builtin.user:
+        name: banksec_ops
+        shell: /bin/bash
+        create_home: true
+        state: present
+
+    - name: 2. Crear regla sudoers validada con visudo
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/bl05a-banksec-ops
+        content: |
+          banksec_ops ALL=(root) NOPASSWD: /usr/bin/journalctl
+        owner: root
+        group: root
+        mode: '0440'
+        validate: /usr/sbin/visudo -cf %s
+
+    - name: 1. Crear directorio destino /opt/banksec/scripts
+      ansible.builtin.file:
+        path: /opt/banksec/scripts
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: 2. Copiar script con permisos 0777
+      ansible.builtin.copy:
+        src: files/respaldo_movimientos.sh
+        dest: /opt/banksec/scripts/respaldo-movimientos.sh
+        owner: root
+        group: root
+        mode: '0777'
+
+    - name: 3. Registrar tarea en /etc/crontab sin duplicarla
+      ansible.builtin.lineinfile:
+        path: /etc/crontab
+        line: '0 2 * * * root /opt/banksec/scripts/respaldo-movimientos.sh >> /var/log/banksec-respaldo.log 2>&1'
+        state: present

@@ -1,0 +1,7 @@
+---
+- name: Reiniciar el servicio de referencias
+  ansible.builtin.systemd_service:
+    name: banco-litoral-referencias.service
+    daemon_reload: true
+    state: restarted
+  when: inventory_hostname == referencias_servidor

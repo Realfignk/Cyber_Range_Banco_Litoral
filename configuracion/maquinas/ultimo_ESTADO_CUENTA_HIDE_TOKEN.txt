@@ -1,0 +1,79 @@
+###Has decubierto el secreto..., me he robado este archivo, pero parece que me descubriste###
+
+================================================================================
+
+BANCO DEL SURESTE S.A. - INSTITUCION DE BANCA MULTIPLE (ENTORNO DE PRUEBAS)
+
+ESTADO DE CUENTA HISTORICO DE MOVIMIENTOS - CLASIFICACION: ALTAMENTE SENSIBLE
+
+================================================================================
+
+FECHA DE EMISION : 09/12/2026 17:30:00 CST
+
+REF. AUDITORIA   : BL-DEMO-015
+
+TITULAR          : CARLOS MENDOZA RUIZ
+
+ID CLIENTE       : CLI-884920
+
+TIPO DE CUENTA   : CUENTA EMPRESARIAL NOMINA / OPERATIVA
+
+NUMERO DE CUENTA : 012180001948273654
+
+CLABE            : 0121800019482736549
+
+MONEDA           : MXN (PESOS MEXICANOS)
+
+SUCURSAL         : 0412 - XALAPA CENTRO, VER.
+
+--------------------------------------------------------------------------------
+
+RESUMEN DEL PERIODO (01/11/2026 AL 09/12/2026)
+
+--------------------------------------------------------------------------------
+
+SALDO INICIAL    : $  32,450.00
+
+(+) DEPOSITOS    : $  54,800.00
+
+(-) RETIROS      : $  38,750.00
+
+SALDO ACTUAL     : $  48,500.00
+
+================================================================================
+
+FECHA       FOLIO     CONCEPTO / DESCRIPCION              CARGO       ABONO     SALDO
+
+--------------------------------------------------------------------------------
+
+01/11/2026  TR-90112  SALDO INICIAL DEL PERIODO            0.00        0.00  32,450.00
+
+03/11/2026  SP-44810  SPEI RECIBIDO CONSULTORIA TI         0.00   18,500.00  50,950.00
+
+05/11/2026  TC-77214  PAGO PROVEEDOR INFRAESTRUCTURA   8,200.00        0.00  42,750.00
+
+09/11/2026  CA-11092  RETIRO CAJERO AUTOMATICO SUC 04  3,500.00        0.00  39,250.00
+
+14/11/2026  SP-45102  TRANSFERENCIA NOMINA QUINCENAL  14,800.00        0.00  24,450.00
+
+18/11/2026  DP-33291  DEPOSITO EFECTIVO VENTANILLA         0.00   12,300.00  36,750.00
+
+22/11/2026  DM-88120  CARGO DOMICILIADO TELECOM CORP   2,450.00        0.00  34,300.00
+
+27/11/2026  SP-46009  SPEI RECIBIDO LIQUIDACION PROY       0.00   24,000.00  58,300.00
+
+02/12/2026  TR-91405  TRASPASO INTERBANCARIO EXTERNO   6,800.00        0.00  51,500.00
+
+06/12/2026  CA-12984  DISPOSICION EFECTIVO ATM CENTRO  3,000.00        0.00  48,500.00
+
+================================================================================
+
+NOTAS DE CONTROL INTERNO:
+
+- NIP TEMPORAL ASIGNADO PARA REPOSICION DE TOKEN: 8492 (PENDIENTE DE CAMBIO)
+
+- SINCRONIZACION DE SALDOS VIA SERVICIO LEGACY TCP/15015 (SIN CIFRADO)
+
+- DOCUMENTO FICTICIO PARA EJERCICIO DE CIBERSEGURIDAD - NO VALIDO FISCALMENTE
+
+================================================================================

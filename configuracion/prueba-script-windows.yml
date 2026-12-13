@@ -1,0 +1,41 @@
+---
+- name: Copiar y ejecutar un script de prueba en Windows KVM
+  hosts: bsr-windows01
+  gather_facts: true
+  vars:
+    prueba_directorio: 'C:\Program Files\Banco Litoral\PruebasAnsible'
+    prueba_archivo: "{{ prueba_directorio }}\\prueba-winrm.ps1"
+  tasks:
+    - name: Confirmar el equipo y su IP del inventario KVM
+      ansible.builtin.assert:
+        that:
+          - ansible_host in ansible_facts.ip_addresses
+          - (ansible_facts.hostname | lower) == inventory_hostname
+
+    - name: Crear el directorio de prueba
+      ansible.windows.win_file:
+        path: "{{ prueba_directorio }}"
+        state: directory
+
+    - name: Copiar el script desde el repositorio al equipo Windows
+      ansible.windows.win_copy:
+        src: prueba-winrm.ps1
+        dest: "{{ prueba_archivo }}"
+
+    - name: Ejecutar el archivo que quedó en Windows
+      ansible.windows.win_powershell:
+        path: "{{ prueba_archivo }}"
+        remote_src: true
+        error_action: stop
+      register: prueba_ejecucion
+
+    - name: Verificar que el script respondió desde el equipo esperado
+      ansible.builtin.assert:
+        that:
+          - (prueba_ejecucion.result.equipo | lower) == inventory_hostname
+          - prueba_ejecucion.result.identidad | length > 0
+          - prueba_ejecucion.result.powershell | length > 0
+
+    - name: Mostrar el resultado de la prueba
+      ansible.builtin.debug:
+        var: prueba_ejecucion.result

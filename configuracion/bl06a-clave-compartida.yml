@@ -1,0 +1,134 @@
+---
+- name: Crear la clave de laboratorio para BL-06A en el nodo de control
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    bl06a_dir_clave: "{{ playbook_dir }}/../artefactos/bl06a"
+    bl06a_clave_privada: "{{ bl06a_dir_clave }}/mant_id_ed25519"
+  tasks:
+    - name: Crear el directorio privado local de BL-06A
+      ansible.builtin.file:
+        path: "{{ bl06a_dir_clave }}"
+        state: directory
+        mode: '0700'
+
+    - name: Generar la clave Ed25519 si aún no existe
+      ansible.builtin.command:
+        argv:
+          - ssh-keygen
+          - -t
+          - ed25519
+          - -f
+          - "{{ bl06a_clave_privada }}"
+          - -N
+          - ''
+          - -C
+          - mant@BSR-WINDOWS01
+        creates: "{{ bl06a_clave_privada }}"
+
+    - name: Restringir los permisos de la clave privada en el anfitrión
+      ansible.builtin.file:
+        path: "{{ bl06a_clave_privada }}"
+        state: file
+        mode: '0600'
+
+- name: Configurar el destino SSH de BL-06A en BSR-LINUX01
+  hosts: bsr-linux01
+  become: true
+  gather_facts: true
+  vars:
+    bl06a_clave_publica: "{{ playbook_dir }}/../artefactos/bl06a/mant_id_ed25519.pub"
+  pre_tasks:
+    - name: Confirmar BSR-LINUX01 en el inventario KVM
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'bsr-linux01'
+          - ansible_facts.distribution == 'Debian'
+          - ansible_host == '192.168.152.10'
+          - ansible_host in ansible_facts.all_ipv4_addresses
+  tasks:
+    - name: Instalar OpenSSH Server
+      ansible.builtin.apt:
+        name: openssh-server
+        state: present
+        update_cache: false
+
+    - name: Habilitar SSH al iniciar Debian
+      ansible.builtin.service:
+        name: ssh
+        state: started
+        enabled: true
+
+    - name: Crear la cuenta local mant sin acceso por contraseña
+      ansible.builtin.user:
+        name: mant
+        password: '!'
+        shell: /bin/bash
+        create_home: true
+        state: present
+
+    - name: Instalar la clave pública compartida en la cuenta mant
+      ansible.posix.authorized_key:
+        user: mant
+        state: present
+        key: "{{ lookup('ansible.builtin.file', bl06a_clave_publica) }}"
+        manage_dir: true
+
+- name: Preparar la clave cliente de BL-06A en BSR-WINDOWS01
+  hosts: bsr-windows01
+  gather_facts: true
+  vars:
+    bl06a_clave_privada: "{{ playbook_dir }}/../artefactos/bl06a/mant_id_ed25519"
+    bl06a_directorio_windows: 'C:\ProgramData\Banco Litoral\BL-06A'
+    bl06a_clave_windows: 'C:\ProgramData\Banco Litoral\BL-06A\mant_id_ed25519'
+  pre_tasks:
+    - name: Confirmar BSR-WINDOWS01 en el inventario KVM
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'bsr-windows01'
+          - ansible_host == '192.168.152.20'
+          - ansible_host in ansible_facts.ip_addresses
+          - (ansible_facts.hostname | lower) == inventory_hostname
+  tasks:
+    - name: Asegurar que OpenSSH Client esté instalado
+      ansible.windows.win_powershell:
+        script: |
+          $capability = Get-WindowsCapability -Online -Name 'OpenSSH.Client*' |
+            Where-Object State -ne 'Installed' |
+            Select-Object -First 1
+          if ($capability) {
+            $result = Add-WindowsCapability -Online -Name $capability.Name
+            if ($result.RestartNeeded) { throw 'Windows requiere reiniciarse para completar OpenSSH Client.' }
+          }
+          $client = Get-Command ssh.exe -ErrorAction SilentlyContinue
+          if (-not $client) { throw 'OpenSSH Client no quedó disponible.' }
+
+    - name: Crear la cuenta local mant para usar el cliente SSH
+      ansible.windows.win_user:
+        name: mant
+        password: "{{ vault_bl06a_password_mant }}"
+        state: present
+        groups:
+          - Users
+
+    - name: Crear el directorio local de la llave compartida
+      ansible.windows.win_file:
+        path: "{{ bl06a_directorio_windows }}"
+        state: directory
+
+    - name: Copiar la clave privada de laboratorio a Windows
+      ansible.windows.win_copy:
+        src: "{{ bl06a_clave_privada }}"
+        dest: "{{ bl06a_clave_windows }}"
+
+    - name: Limitar la lectura de la clave a mant y administradores locales
+      ansible.windows.win_powershell:
+        script: |
+          $keyPath = '{{ bl06a_clave_windows }}'
+          $computer = $env:COMPUTERNAME
+          icacls $keyPath /inheritance:r | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo quitar la herencia NTFS.' }
+          icacls $keyPath /grant:r "$computer\mant:(R)" 'SYSTEM:(F)' 'BUILTIN\Administrators:(F)' | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudieron establecer los permisos NTFS.' }
+      no_log: true

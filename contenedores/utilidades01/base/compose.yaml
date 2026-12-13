@@ -1,0 +1,34 @@
+x-nginx: &nginx
+  pull_policy: never
+  restart: unless-stopped
+  network_mode: host
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=16m,uid=101,gid=101,mode=0700
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 32
+  mem_limit: 96m
+
+services:
+  transferencia:
+    <<: *nginx
+    image: banksec-ftp:1.0
+    volumes:
+      - ./transferencia-escucha.conf:/etc/nginx/escucha.conf:ro
+      - ./tls/server.crt:/run/banco-tls/server.crt:ro
+      - ./tls/server.key:/run/banco-tls/server.key:ro
+  portal:
+    <<: *nginx
+    image: banksec-portal:1.0
+  pasarela:
+    <<: *nginx
+    image: banksec-tls:1.0
+    depends_on:
+      - portal
+    volumes:
+      - ./pasarela-escucha.conf:/etc/nginx/escucha.conf:ro
+      - ./tls/server.crt:/run/banco-tls/server.crt:ro
+      - ./tls/server.key:/run/banco-tls/server.key:ro

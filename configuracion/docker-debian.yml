@@ -1,0 +1,116 @@
+---
+- name: Instalar Docker y Compose sin importar imágenes
+  hosts: bsr-security01:bsr-camera01:bsr-utilidades01:bsr-utilidades02
+  become: true
+  gather_facts: true
+  vars:
+    lote_docker: "{{ playbook_dir }}/../artefactos/docker-piloto"
+    destino_docker: /opt/banco-litoral/docker-paquetes
+  tasks:
+    - name: Confirmar que es una Debian 13 aislada del inventario KVM
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Debian'
+          - ansible_facts.distribution_major_version == '13'
+          - ansible_facts.architecture == 'x86_64'
+          - ansible_facts.hostname == inventory_hostname
+          - ansible_host in ansible_facts.all_ipv4_addresses
+          - (ansible_facts.default_ipv4 | default({}) | length) == 0
+          - (ansible_facts.default_ipv6 | default({}) | length) == 0
+
+    - name: Crear el manifiesto de paquetes a partir del lote original
+      ansible.builtin.set_fact:
+        manifiesto_docker: >-
+          {{ lookup('ansible.builtin.file', lote_docker + '/SHA256SUMS').splitlines()
+             | select('search', ' debs/[^/]+[.]deb$') | list }}
+
+    - name: Confirmar que el manifiesto incluye paquetes
+      ansible.builtin.assert:
+        that: manifiesto_docker | length > 0
+
+    - name: Comprobar los paquetes en el anfitrión
+      ansible.builtin.command:
+        cmd: sha256sum --strict --check -
+        chdir: "{{ lote_docker }}"
+        stdin: "{{ manifiesto_docker | join('%c' | format(10)) }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+    - name: Preparar directorios locales en la VM
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop:
+        - "{{ destino_docker }}/debs"
+        - /etc/docker
+
+    - name: Copiar los paquetes comprobados
+      ansible.builtin.copy:
+        src: "{{ lote_docker }}/{{ item.split()[-1] }}"
+        dest: "{{ destino_docker }}/{{ item.split()[-1] }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop: "{{ manifiesto_docker }}"
+      loop_control:
+        label: "{{ item.split()[-1] }}"
+
+    - name: Comprobar los paquetes en la VM
+      ansible.builtin.command:
+        cmd: sha256sum --strict --check -
+        chdir: "{{ destino_docker }}"
+        stdin: "{{ manifiesto_docker | join('%c' | format(10)) }}"
+      changed_when: false
+
+    - name: Configurar Docker sin puente por defecto ni reenvío
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        content: |
+          {
+            "bridge": "none",
+            "ip-forward": false,
+            "ip-masq": false
+          }
+        owner: root
+        group: root
+        mode: '0644'
+        force: false
+
+    - name: Instalar los paquetes con las fuentes APT deshabilitadas
+      ansible.builtin.command:
+        argv: >-
+          {{ ['apt-get', '-y', '--no-install-recommends', '-o', 'Dir::Etc::sourcelist=/dev/null',
+              '-o', 'Dir::Etc::sourceparts=-', 'install'] + (manifiesto_docker | map('split')
+              | map('last') | map('regex_replace', '^', destino_docker + '/') | list) }}
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+        LC_ALL: C
+      register: instalacion_docker
+      changed_when: "'0 upgraded, 0 newly installed, 0 to remove' not in instalacion_docker.stdout"
+
+    - name: Habilitar y arrancar Docker
+      ansible.builtin.systemd_service:
+        name: docker.service
+        enabled: true
+        state: started
+
+    - name: Comprobar las versiones y que Docker está vacío
+      ansible.builtin.shell: |
+        set -eu
+        docker version --format '{% raw %}{{.Server.Version}}{% endraw %}'
+        docker compose version
+        contenedores=$(docker container ls -aq)
+        imagenes=$(docker image ls -aq)
+        test -z "$contenedores"
+        test -z "$imagenes"
+        echo '0 contenedores, 0 imágenes'
+      register: docker_verificado
+      changed_when: false
+
+    - name: Mostrar el resultado
+      ansible.builtin.debug:
+        var: docker_verificado.stdout_lines

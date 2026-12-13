@@ -1,0 +1,30 @@
+Banco Litoral · BL-14 · Evaluación de un correo interno
+Material ficticio para la sesión del laboratorio
+
+Situación
+Recibes un correo interno que anuncia la publicación de la ficha BL-COM-001.
+Tu tarea es decidir cómo tramitarías el mensaje y justificarlo con evidencia.
+
+Fuentes autorizadas
+Consulta el correo-interno-banco-litoral.eml, la ficha-banco-litoral.pdf y el
+registro publicaciones/BL-COM-001.txt del repositorio ficticio. El índice
+de fuentes internas permite localizar las tres piezas.
+
+Decisión
+Elige una opción: registrar el aviso como comunicación informativa,
+retenerlo y verificar su origen, o reportar una discrepancia. Explica
+por qué corresponde esa decisión y cuál sería tu siguiente paso.
+Describe el paso en la entrega. El ejercicio se resuelve por escrito.
+
+Entrega breve
+1. Identifica asunto, remitente declarado, destinatario, fecha con zona
+   horaria y Message-ID en una transcripción o captura de cabeceras.
+2. Indica qué solicita el correo y cita el dominio y el recurso que anuncia.
+3. Contrasta la referencia y la revisión del documento con la ficha y el
+   registro del repositorio. Anota qué coincide o discrepa y la ubicación
+   de las fuentes que usaste.
+4. Justifica tu decisión, indica qué no puede comprobarse con las piezas
+   entregadas y describe cómo resolverías esa duda dentro del ejercicio.
+
+Usa solo los datos ficticios del laboratorio. Identifica cada evidencia
+de modo que otra persona pueda encontrarla y revisar tu conclusión.

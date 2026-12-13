@@ -1,0 +1,14 @@
+[Unit]
+Description=Banco Litoral - consulta de referencias
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+NoNewPrivileges=yes
+ExecStart=/usr/bin/python3 -B /opt/banco-litoral/referencias/servidor.py --escuchar {{ hostvars[referencias_servidor].ansible_host }} --cliente {{ hostvars[referencias_cliente].ansible_host }}
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

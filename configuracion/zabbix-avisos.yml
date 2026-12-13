@@ -1,0 +1,46 @@
+---
+- name: Verificar avisos de Zabbix en el receptor local de KVM
+  hosts: bsr-security01
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Confirmar la Debian privada de Security01
+      ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
+
+    - name: Crear los directorios de la prueba
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0750'
+      loop:
+        - /opt/banco-litoral/zabbix/qa
+        - /var/log/banco-litoral
+
+    - name: Preparar el registro local de recepción
+      ansible.builtin.file:
+        path: /var/log/banco-litoral/zabbix-avisos.jsonl
+        state: touch
+        owner: root
+        group: root
+        mode: '0640'
+        access_time: preserve
+        modification_time: preserve
+
+    - name: Instalar el verificador de avisos
+      ansible.builtin.copy:
+        src: zabbix-avisos.py
+        dest: /opt/banco-litoral/zabbix/qa/avisos.py
+        owner: root
+        group: root
+        mode: '0640'
+
+    - name: Abrir el problema sintético y confirmar la recepción de ambos avisos
+      ansible.builtin.command: python3 /opt/banco-litoral/zabbix/qa/avisos.py
+      register: zabbix_avisos
+      changed_when: false
+
+    - name: Mostrar la evidencia de Zabbix y del receptor
+      ansible.builtin.debug:
+        var: zabbix_avisos.stdout_lines

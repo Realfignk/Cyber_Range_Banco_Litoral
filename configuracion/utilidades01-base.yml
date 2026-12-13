@@ -1,0 +1,186 @@
+---
+- name: Aprovisionar los servicios base de BSR-UTILIDADES01
+  hosts: bsr-utilidades01
+  become: true
+  gather_facts: true
+  vars:
+    utilidades_fuentes: "{{ playbook_dir }}/../contenedores/utilidades01/base"
+    utilidades_lote: "{{ playbook_dir }}/../artefactos/utilidades01-base"
+    utilidades_tls: "{{ playbook_dir }}/../artefactos/utilidades01-tls"
+    utilidades_destino: /opt/banco-litoral/utilidades-base
+    utilidades_imagenes: "{{ lookup('ansible.builtin.file', utilidades_lote + '/imagenes.json') | from_json }}"
+    utilidades_comunicado: "{{ lookup('ansible.builtin.file', utilidades_fuentes + '/archivos/comunicado.txt', rstrip=False) }}"
+  tasks:
+    - name: Confirmar la Debian de la red privada de Utilidades
+      ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
+
+    - name: Confirmar el segmento del destino
+      ansible.builtin.assert:
+        that: segmento == 'utilidades'
+
+    - name: Comprobar el SHA-256 del lote en el anfitrión
+      ansible.builtin.command:
+        cmd: sha256sum --strict -c SHA256SUMS
+        chdir: "{{ utilidades_lote }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+    - name: Crear los directorios del despliegue
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        mode: '0750'
+      loop:
+        - "{{ utilidades_destino }}"
+        - "{{ utilidades_destino }}/tls"
+
+    - name: Copiar Compose y el lote offline
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ utilidades_destino }}/"
+        owner: root
+        mode: '0644'
+      loop:
+        - "{{ utilidades_fuentes }}/compose.yaml"
+        - "{{ utilidades_lote }}/imagenes.tar"
+        - "{{ utilidades_lote }}/imagenes.json"
+        - "{{ utilidades_lote }}/SHA256SUMS"
+
+    - name: Crear las escuchas HTTPS en la IPv4 del inventario
+      ansible.builtin.template:
+        src: utilidades01-escucha.conf.j2
+        dest: "{{ utilidades_destino }}/{{ item.servicio }}-escucha.conf"
+        owner: root
+        mode: '0644'
+      loop:
+        - {servicio: transferencia, puerto: 9443}
+        - {servicio: pasarela, puerto: 8443}
+      notify: Reiniciar los servicios TLS de Utilidades
+
+    - name: Copiar el certificado y la clave de servidor
+      ansible.builtin.copy:
+        src: "{{ utilidades_tls }}/{{ item.nombre }}"
+        dest: "{{ utilidades_destino }}/tls/{{ item.nombre }}"
+        owner: root
+        group: '101'
+        mode: "{{ item.modo }}"
+      loop:
+        - {nombre: server.crt, modo: '0444'}
+        - {nombre: server.key, modo: '0440'}
+      no_log: true
+      notify: Reiniciar los servicios TLS de Utilidades
+
+    - name: Cotejar las sumas del lote en la VM
+      ansible.builtin.command:
+        cmd: sha256sum --strict -c SHA256SUMS
+        chdir: "{{ utilidades_destino }}"
+      changed_when: false
+
+    - name: Consultar los IDs de las imágenes instaladas
+      ansible.builtin.command:
+        argv:
+          - docker
+          - image
+          - inspect
+          - --format
+          - '{% raw %}{{.Id}}{% endraw %}'
+          - "{{ item.key }}"
+      loop: "{{ utilidades_imagenes | dict2items }}"
+      register: utilidades_actuales
+      changed_when: false
+      failed_when: utilidades_actuales.rc != 0 and 'No such image' not in utilidades_actuales.stderr
+
+    - name: Importar el lote local si falta alguna imagen o cambió su ID
+      ansible.builtin.command: docker image load --input {{ utilidades_destino }}/imagenes.tar
+      when: >-
+        utilidades_actuales.results
+        | selectattr('rc', 'ne', 0) | list | length > 0
+        or (utilidades_actuales.results | map(attribute='stdout') | list)
+           != (utilidades_imagenes | dict2items | map(attribute='value') | list)
+
+    - name: Comprobar el ID de cada imagen offline
+      ansible.builtin.command:
+        argv:
+          - docker
+          - image
+          - inspect
+          - --format
+          - '{% raw %}{{.Id}}{% endraw %}'
+          - "{{ item.key }}"
+      loop: "{{ utilidades_imagenes | dict2items }}"
+      register: utilidades_imagen
+      changed_when: false
+      failed_when: utilidades_imagen.rc != 0 or utilidades_imagen.stdout != item.value
+
+    - name: Arrancar los tres servicios sin descargar ni construir en la VM
+      community.docker.docker_compose_v2:
+        project_src: "{{ utilidades_destino }}"
+        project_name: utilidades01-base
+        build: never
+        pull: never
+        state: present
+
+    - name: Aplicar los cambios de certificados y escuchas
+      ansible.builtin.meta: flush_handlers
+
+    - name: Comprobar el portal desde loopback en la VM
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/
+        return_content: true
+        use_proxy: false
+      register: utilidades_portal
+      until: utilidades_portal.status == 200 and utilidades_portal.content | length > 0
+      retries: 5
+      delay: 2
+
+    - name: Comprobar pasarela y transferencia desde el anfitrión con la CA del clon
+      ansible.builtin.uri:
+        url: "https://{{ ansible_host }}:{{ item.puerto }}{{ item.ruta }}"
+        ca_path: "{{ utilidades_tls }}/ca.crt"
+        return_content: true
+        follow_redirects: none
+        use_proxy: false
+      loop:
+        - {puerto: 8443, ruta: '/', contenido: "{{ utilidades_portal.content }}"}
+        - {puerto: 9443, ruta: '/archivos/comunicado.txt', contenido: "{{ utilidades_comunicado }}"}
+      loop_control:
+        label: "{{ item.puerto }}{{ item.ruta }}"
+      register: utilidades_https
+      until: utilidades_https.status == 200 and item.contenido == utilidades_https.content
+      retries: 5
+      delay: 2
+      delegate_to: localhost
+      become: false
+
+    - name: Confirmar que el portal no escucha en la IP privada
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: 8080
+        state: stopped
+        timeout: 4
+        connect_timeout: 1
+      delegate_to: localhost
+      become: false
+
+    - name: Confirmar que la transferencia HTTPS rechaza escrituras
+      ansible.builtin.uri:
+        url: "https://{{ ansible_host }}:9443/archivos/comunicado.txt"
+        method: PUT
+        ca_path: "{{ utilidades_tls }}/ca.crt"
+        follow_redirects: none
+        use_proxy: false
+        status_code: [403, 405]
+      delegate_to: localhost
+      become: false
+
+  handlers:
+    - name: Reiniciar los servicios TLS de Utilidades
+      community.docker.docker_compose_v2:
+        project_src: "{{ utilidades_destino }}"
+        project_name: utilidades01-base
+        services:
+          - pasarela
+          - transferencia
+        state: restarted

@@ -143,3 +143,35 @@ y cotejó desde BSR-LINUX01 tanto el SRV como los registros A de Windows01 y
 Linux01. Los resultados están en
 `artefactos/evidencias/windows-ad-winrm-revalidacion.log` y
 `artefactos/evidencias/linux01-dns-ad-revalidacion.log`.
+## Unión de BSR-LINUX01 al dominio
+
+El playbook `configuracion/ad-linux.yml` instala adcli, SSSD y Kerberos
+desde el lote offline `artefactos/ad-linux/`. El lote contiene `debs/`,
+`paquetes.tar` y `SHA256SUMS`. Prepáralo con el estado de `/var/lib/dpkg/status`
+de la Debian y las dependencias de `adcli`, `sssd-ad`, `sssd-tools`,
+`libnss-sss`, `libpam-sss` y `krb5-user` mediante el mismo flujo APT offline
+que se usa para Docker y Zabbix.
+
+Desde la raíz del repositorio, crea la cuenta de prueba en KVM con el
+inventario y las credenciales de WinRM. Aplica después el playbook de unión
+con la clave SSH de la Debian y una huella SSH comprobada:
+
+```sh
+ansible-playbook -i configuracion/inventories/hosts.yml configuracion/ad-usuario-prueba.yml \
+  -e @artefactos/windows/bsr-windows01/winrm-dominio.vars.yml
+ansible-playbook -i configuracion/inventories/hosts.yml configuracion/ad-linux.yml \
+  -u debian --private-key artefactos/cajas/piloto_ed25519
+sh aprovisionamiento/verificar_ad_linux.sh
+```
+
+Ansible usa la contraseña del archivo privado de WinRM para la unión inicial.
+La variable `banco_ad_clave_union` permite usar otra credencial de unión y
+`banco_ad_usuario_union` cambia la cuenta. El playbook comprueba la clave de
+máquina antes de intentar unir de nuevo el nodo. La contraseña de
+`usuario.prueba` se guarda en `artefactos/ad-linux/usuario-prueba.password`
+con permisos `0600`. Una cuenta existente conserva su contraseña.
+
+El 12 de diciembre de 2026 se comprobó el acceso de
+`usuario.prueba@ad.bancolitoral.lab` mediante una conexión SSH exclusiva
+por contraseña y el de `debian` mediante una conexión nueva por clave. El
+registro es `artefactos/evidencias/ad-linux-ssh-kvm.log`.

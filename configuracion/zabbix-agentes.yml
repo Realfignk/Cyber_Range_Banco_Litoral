@@ -1,0 +1,98 @@
+---
+- name: Configurar Zabbix Agent 2 en Linux KVM
+  hosts: bsr-linux01
+  become: true
+  gather_facts: true
+  vars:
+    zabbix_lote: "{{ playbook_dir }}/../artefactos/zabbix-offline"
+    zabbix_manifiesto: SHA256SUMS-agentes
+    zabbix_debs: linux-debs
+    zabbix_lineas: >-
+      {{ lookup('ansible.builtin.file', zabbix_lote + '/' + zabbix_manifiesto).splitlines()
+         | select('search', ' linux-debs/[^/]+[.]deb$') | list }}
+  tasks:
+    - name: Confirmar que es la Debian privada del clon
+      ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
+    - name: Instalar el agente desde el lote verificado
+      ansible.builtin.import_tasks: tareas/zabbix-paquetes.yml
+    - name: Admitir comprobaciones pasivas solo desde Security01
+      ansible.builtin.copy:
+        dest: /etc/zabbix/zabbix_agent2.conf
+        content: |
+          PidFile=/run/zabbix/zabbix_agent2.pid
+          LogType=system
+          Server={{ hostvars['bsr-security01'].ansible_host }}
+          ListenIP={{ ansible_host }}
+          Hostname={{ inventory_hostname | upper }}
+        owner: root
+        group: zabbix
+        mode: '0640'
+      notify: Reiniciar el agente Debian
+    - name: Habilitar el agente de Debian
+      ansible.builtin.systemd_service:
+        name: zabbix-agent2
+        enabled: true
+        state: started
+  handlers:
+    - name: Reiniciar el agente Debian
+      ansible.builtin.systemd_service:
+        name: zabbix-agent2
+        state: restarted
+
+- name: Configurar Zabbix Agent 2 en Windows KVM
+  hosts: bsr-windows01
+  gather_facts: true
+  vars:
+    zabbix_lote: "{{ playbook_dir }}/../artefactos/zabbix-offline"
+    zabbix_msi: zabbix_agent2-7.0.22-windows-amd64-openssl.msi
+    zabbix_windows_dir: 'C:\ProgramData\BancoLitoral\Zabbix'
+    zabbix_servidor: "{{ hostvars['bsr-security01'].ansible_host }}"
+  tasks:
+    - name: Confirmar la IPv4 de Windows en KVM
+      ansible.builtin.assert:
+        that: ansible_host in ansible_facts.ip_addresses
+    - name: Cotejar el lote de agentes en el controlador
+      ansible.builtin.command:
+        cmd: sha256sum --strict -c SHA256SUMS-agentes
+        chdir: "{{ zabbix_lote }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+    - name: Crear el directorio del instalador
+      ansible.windows.win_file:
+        path: "{{ zabbix_windows_dir }}"
+        state: directory
+    - name: Copiar el instalador offline
+      ansible.windows.win_copy:
+        src: "{{ zabbix_lote }}/{{ zabbix_msi }}"
+        dest: "{{ zabbix_windows_dir }}\\{{ zabbix_msi }}"
+    - name: Instalar el agente con el servidor y la IP de KVM
+      ansible.windows.win_package:
+        path: "{{ zabbix_windows_dir }}\\{{ zabbix_msi }}"
+        checksum_algorithm: sha256
+        checksum: "{{ (lookup('ansible.builtin.file', zabbix_lote + '/SHA256SUMS-agentes').splitlines() | select('search', ' ' + zabbix_msi + '$') | first).split()[0] }}"
+        arguments: "SERVER={{ zabbix_servidor }} LISTENIP={{ ansible_host }} HOSTNAME={{ inventory_hostname | upper }} SKIP=fw STARTUPTYPE=automatic"
+        state: present
+    - name: Autorizar el puerto 10050 únicamente desde Security01
+      ansible.windows.win_powershell:
+        script: |
+          param([string]$Servidor, [string]$Agente)
+          $nombre = 'BancoLitoral-ZabbixAgent2'
+          $regla = Get-NetFirewallRule -Name $nombre -ErrorAction SilentlyContinue
+          if ($regla) {
+              $filtro = $regla | Get-NetFirewallAddressFilter
+              if ($filtro.RemoteAddress -contains $Servidor -and $filtro.LocalAddress -contains $Agente) {
+                  $Ansible.Changed = $false
+                  return
+              }
+              $regla | Remove-NetFirewallRule
+          }
+          New-NetFirewallRule -Name $nombre -DisplayName 'Banco Litoral Zabbix Agent 2' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 10050 -LocalAddress $Agente -RemoteAddress $Servidor -Profile Any | Out-Null
+        parameters:
+          Servidor: "{{ zabbix_servidor }}"
+          Agente: "{{ ansible_host }}"
+    - name: Garantizar que Zabbix Agent 2 está activo
+      ansible.windows.win_service:
+        name: Zabbix Agent 2
+        state: started
+        start_mode: auto
