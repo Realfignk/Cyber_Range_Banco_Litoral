@@ -19,6 +19,7 @@
 *.p12
 *.retry
 *.log
+docs/
 __pycache__/
 .vault_pass
 configuracion/vault.yml
@@ -49,6 +50,7 @@ artefactos/registro-local/*
 !artefactos/registro-local/simulador
 !artefactos/registro-local/simulador.c
 !artefactos/registro-local/ssh.install
+!artefactos/registro-local/ssh.install.c
 !artefactos/utilidades01-base/
 artefactos/utilidades01-base/*
 !artefactos/utilidades01-base/SHA256SUMS

@@ -17,6 +17,10 @@
         sha256: 6e3239f0b9b5374e0543d411fd01ab47583da485b2f3941dadf8999c315c3577
       - ruta: "{{ registro_directorio }}/registro-senuelo.log"
         sha256: 6fa4491d36c90c5a93078a8dd25ffe536f02df0981730cc7232fcccc68dda708
+      - ruta: "{{ registro_directorio }}/ssh.install"
+        sha256: 281ff209cfb09efea20f498ee669e7e58b5df9ef5695116f2228dd092a6d1511
+      - ruta: "{{ registro_directorio }}/ssh.install.c"
+        sha256: a20563c034e884739cb75a4a5a36808cea1318fcd3a756d21bea103d56b3d15a
   tasks:
     - name: Confirmar la Debian aislada del clon
       ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
@@ -71,7 +75,7 @@
         dest: "{{ registro_destino }}/{{ item }}"
         owner: root
         mode: "{{ '0755' if item == 'simulador' else '0644' }}"
-      loop: [simulador, simulador.c, registro-senuelo.log, SHA256SUMS]
+      loop: [simulador, simulador.c, registro-senuelo.log, ssh.install, ssh.install.c, SHA256SUMS]
 
     - name: Cotejar los materiales en la VM
       ansible.builtin.command:

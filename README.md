@@ -1,14 +1,9 @@
 # Cyber Range Banco Litoral
 
-Guía de requisitos, preparación y despliegue del rango en KVM/libvirt con
-Vagrant, Ansible y Docker. Sigue las secciones en orden. Las máquinas del
-laboratorio permanecen en redes privadas aisladas; las descargas se preparan
-en el anfitrión antes del despliegue.
-
-La descripción del diseño y los estados de evaluación está en
-[`docs/documentacion-cyber-range.md`](docs/documentacion-cyber-range.md). Las
-condiciones para las pruebas están en
-[`docs/reglas-de-compromiso.md`](docs/reglas-de-compromiso.md).
+Guía operativa para preparar, crear, aprovisionar, detener y eliminar el
+Cyber Range en KVM/libvirt con Vagrant, Ansible y Docker. La documentación
+académica y de evaluación se entrega por separado; este repositorio contiene
+la infraestructura y sus archivos de despliegue.
 
 ## Requisitos del anfitrión
 
@@ -140,12 +135,9 @@ MediaMTX. Verifica sus manifiestos:
 (cd artefactos/mediamtx && sha256sum --strict -c SHA256SUMS)
 ~~~
 
-Los materiales OSINT y el simulador local benigno de BL-13 están versionados
-directamente en Git y tienen sus propios SHA256SUMS. El binario separado
-`artefactos/registro-local/ssh.install` no está incluido: el playbook actual lo
-espera para BL-13, así que un clon limpio necesita que el equipo proporcione un
-artefacto aprobado para análisis estático antes de aplicar esa etapa. No se
-ejecuta `ssh.install`.
+Los materiales y artefactos que necesita el aprovisionamiento están
+versionados en Git o Git LFS y tienen manifiestos SHA-256 donde corresponde.
+El aprovisionamiento de BL-13 copia `ssh.install` como archivo; no lo ejecuta.
 
 ### Caja local Debian 13
 
@@ -185,9 +177,9 @@ para libvirt.
 
 Se requiere una ISO licenciada de Windows Server 2025, medios VirtIO, la caja
 Vagrant local llamada banco-litoral/windows2025-local y variables privadas
-para WinRM/AD. Sigue [Windows Server 2025 en KVM](docs/windows2025-kvm.md)
-para crear la caja, habilitar WinRM HTTPS y registrarla. Guarda certificados,
-contraseñas y Vault fuera de Git, bajo artefactos/windows/.
+para WinRM/AD. Los pasos para crear y registrar la caja licenciada se entregan
+por separado. Guarda certificados, contraseñas y Vault fuera de Git, bajo
+artefactos/windows/.
 
 Registra la caja local y confirma ambos nombres antes de levantar el rango:
 
@@ -211,12 +203,12 @@ en el anfitrión. Antes de `make up`, comprueba los siguientes archivos:
 | Demonio cron para BL-11B | `artefactos/cron-offline/cron-debs.tar`, con SHA-256; se prepara en un anfitrión Debian 13 amd64 conectado y se distribuye con Git LFS. |
 | Ruedas Python e imágenes para BankSec | artefactos/banksec/ y artefactos/banksec-portal/; sigue [BankSec base](#banksec-base-y-mariadb-sin-internet-en-el-clon) y [portal de evaluación](#portal-completo-de-evaluación-desde-la-fuente-versionada). |
 | Certificados de BankSec y Utilidades01 | artefactos/banksec-tls/ y artefactos/utilidades01-tls/; son locales al clon. |
-| Agentes Zabbix y paquetes del servidor | artefactos/zabbix-offline/; prepara el lote según [Zabbix en Security01](#zabbix-en-security01) y docs/zabbix-kvm.md. |
+| Agentes Zabbix y paquetes del servidor | artefactos/zabbix-offline/; preparar en el anfitrión Debian 13 amd64 los paquetes requeridos por `configuracion/zabbix-agentes.yml` y `configuracion/zabbix-servidor.yml`. |
 | Paquetes NFS para BL-06B | Incluidos en artefactos/nfs-offline/ mediante Git LFS; verifica SHA256SUMS. |
 | Imágenes Docker BL-04A, BL-04B y BL-08 | Incluidas en artefactos/utilidades01-base/ mediante Git LFS; verifica SHA256SUMS. |
 | MediaMTX de Camera01 | Incluido en artefactos/mediamtx/ mediante Git LFS; verifica SHA256SUMS. |
 | Variables WinRM, AD, Zabbix y otros secretos | Archivos locales cifrados con Ansible Vault en artefactos/; nunca los agregues a Git. |
-| Artefacto estático separado de BL-13 | `artefactos/registro-local/ssh.install` no se distribuye por Git; el playbook actual lo requiere. El equipo debe proporcionar una versión aprobada antes del aprovisionamiento de esa etapa. No ejecutar el archivo. |
+| Simuladores de BL-13 | `artefactos/registro-local/ssh.install` y `ssh.install.c` están en Git y en SHA256SUMS; el playbook los copia sin ejecutarlos. |
 | Credenciales y datos RTSP de la cámara | artefactos/camara/camara.yml, modo 0600; se prepara desde la plantilla configuracion/camara.local.yml.example y queda fuera de Git. |
 
 El código fuente del portal que se construye está versionado en
@@ -258,8 +250,8 @@ de BSR-UTILIDADES02.
 
 El preflight general solo revisa algunos lotes. Cada playbook comprueba los
 insumos propios que necesita; prepara todos los requisitos de la VM antes de
-iniciarla. Para regenerar lotes, consulta la guía de cada servicio: [Zabbix](docs/zabbix-kvm.md),
-[Windows](docs/windows2025-kvm.md) y [despliegue por etapas](docs/guia-despliegue-evaluador.md).
+iniciarla. Los procedimientos de preparación de cajas licenciadas y lotes
+offline se entregan por separado.
 
 ### Crear los archivos privados que no se descargan con Git LFS
 
@@ -277,7 +269,8 @@ python3 aprovisionamiento/preparar_tls_banksec.py \
 ~~~
 
 El preparador de Windows crea `artefactos/windows/bsr-windows01/winrm.vars.yml`,
-la CA y los medios locales. Sigue [Windows Server 2025 en KVM](docs/windows2025-kvm.md).
+la CA y los medios locales. Los archivos privados y medios licenciados no se
+incluyen en Git.
 Usa esos valores para crear un Vault local:
 
 ~~~sh
@@ -338,9 +331,8 @@ indica `WINDOWS_ANSIBLE_OPTS='-e @artefactos/windows/bsr-windows01/winrm-dominio
 al repetir el objetivo; el preparador también actualiza la confianza TLS de ese
 archivo.
 
-El lote de Zabbix se genera en `artefactos/zabbix-offline/` según
-[`docs/zabbix-kvm.md`](docs/zabbix-kvm.md); el lote NFS y sus hashes se
-descargan con Git LFS. Si hay que regenerar NFS, prepara primero
+El lote de Zabbix se prepara en `artefactos/zabbix-offline/` en el anfitrión;
+el lote NFS y sus hashes se descargan con Git LFS. Si hay que regenerar NFS, prepara primero
 `artefactos/zabbix-offline/security.status` desde Security01 y ejecuta
 `sudo make nfs-lote` en Debian 13 amd64 conectado. La plantilla de cámara se
 copia y completa como se describe en la sección siguiente.
@@ -442,19 +434,7 @@ make up
 
 El objetivo crea/inicia Windows01, Linux01, Security01, Utilidades01,
 Utilidades02 y Camera01, en ese orden, y aplica automáticamente el agregador
-Ansible completo de cada nodo. Incluye AD/DNS y usuario de prueba, Docker
-offline, BankSec con el portal completo, Zabbix, OSINT, NFS, los servicios de
-Utilidades, BL-12, BL-13 y MediaMTX. Las VMs no descargan paquetes ni imágenes
-de Internet. BL-12 ya tiene contenedor, límites y unidad systemd definidos;
-el smoke test de `/salud` y una solicitud `/work` respondió, pero falta
-comprobar la degradación acotada y recuperación. BL-16 queda como previamente
-probado; repetirlo sobre KVM requiere además que la cámara y el AP estén
-disponibles y que la interfaz puente se haya configurado.
-
-Consulta [`docs/documentacion-cyber-range.md`](docs/documentacion-cyber-range.md)
-para la arquitectura, nodos, operación y resumen de estado de los 23 casos.
-Los estados detallados y la evidencia que falta se mantienen en
-[`docs/estado-casos-vulnerables-migracion.md`](docs/estado-casos-vulnerables-migracion.md).
+Ansible de cada nodo. Las VMs no descargan paquetes ni imágenes de Internet.
 
 Si una etapa falla, revisa primero el mensaje de Ansible/Vagrant y el insumo
 local que señala; después puedes volver a ejecutar el mismo objetivo para que
@@ -527,8 +507,7 @@ tar -xOf "$lote/nginx.tar" "$config_imagen" | sha256sum | \
 ~~~
 
 Este lote se usa para los nodos Debian aislados. Los demás lotes Docker y
-BankSec se preparan en el anfitrión como se describe en [BankSec base](#banksec-base-y-mariadb-sin-internet-en-el-clon)
-y [portal completo](#portal-completo-de-evaluación-desde-la-fuente-versionada).
+BankSec también se preparan en el anfitrión antes del despliegue.
 
 ## BankSec base y MariaDB sin Internet en el clon
 
@@ -572,16 +551,17 @@ make lote-portal-banksec
 
 ## Zabbix en Security01
 
-Prepara los paquetes Debian y el MSI de Zabbix Agent 2 en el anfitrión
-siguiendo docs/zabbix-kvm.md. El servidor, los agentes y avisos locales se
+Prepara los paquetes Debian y el MSI de Zabbix Agent 2 en el anfitrión. El
+servidor, los agentes y avisos locales se
 despliegan con los agregadores de Security01, Linux01 y Windows01. Las variables
 y credenciales de Zabbix se guardan en archivos locales protegidos con Vault.
 
 ## Windows Server 2025 en KVM
 
 La caja Windows, WinRM HTTPS, AD y DNS requieren una ISO licenciada, VirtIO y
-variables locales de WinRM/AD. Sigue docs/windows2025-kvm.md para preparar
-y registrar la caja banco-litoral/windows2025-local antes de make up.
+variables locales de WinRM/AD. Prepara y registra la caja
+banco-litoral/windows2025-local antes de `make up` siguiendo el procedimiento
+entregado por separado.
 
 ## Cámara y red física
 

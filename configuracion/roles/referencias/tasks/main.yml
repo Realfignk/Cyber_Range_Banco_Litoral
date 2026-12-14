@@ -7,15 +7,6 @@
     group: root
     mode: "0755"
 
-- name: Copiar el protocolo compartido
-  ansible.builtin.copy:
-    src: protocolo.py
-    dest: /opt/banco-litoral/referencias/protocolo.py
-    owner: root
-    group: root
-    mode: "0644"
-  notify: Reiniciar el servicio de referencias
-
 - name: Instalar el cliente en BSR-UTILIDADES01
   when: inventory_hostname == referencias_cliente
   block:
