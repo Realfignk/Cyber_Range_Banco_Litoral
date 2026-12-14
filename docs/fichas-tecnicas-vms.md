@@ -12,7 +12,7 @@ confirmarlos en la VM con `ss -lntup`, PowerShell o el estado de Compose.
 | Gestión de VMs | Vagrant con `vagrant-libvirt` |
 | Configuración | Ansible |
 | Contenedores | Docker Engine y Docker Compose |
-| Tipo de cyber range | Híbrido: VMs y prototipo Wi-Fi físico BL-16, aún por integrar |
+| Tipo de cyber range | Híbrido: VMs y prototipo Wi-Fi físico BL-16. El caso físico fue previamente probado; su integración con el clon KVM no está revalidada. |
 
 ## Recursos y servicios
 
@@ -21,7 +21,7 @@ confirmarlos en la VM con `ss -lntup`, PowerShell o el estado de Compose.
 | BSR-LINUX01 | Debian 13 | 2 vCPU / 1.5 GiB | 12 GiB | `192.168.152.10/24`, Operación | BankSec HTTP 80/HTTPS 443; SSH 22; Zabbix Agent 10050. MariaDB 3306 solo en redes internas Docker. |
 | BSR-WINDOWS01 | Windows Server 2025 Standard Evaluation | 2 vCPU / 2 GiB | 64 GiB | `192.168.152.20/24`, Operación | AD DS/DNS: 53, 88, 389, 445; WinRM HTTPS 5986; Zabbix Agent 10050. Confirmar los servicios después de promover AD. |
 | BSR-SECURITY01 | Debian 13 | 2 vCPU / 1.5 GiB | 12 GiB | `192.168.152.30/24`, Operación | Apache/OSINT HTTP 80; Zabbix; servidor NFS para BL-06B (RPC/2049 según servicio activo). |
-| BSR-CAMERA01 | Debian 13 | 1 vCPU / 1 GiB | 12 GiB | `192.168.152.40/24`, Operación | MediaMTX/HLS 8888. El segundo adaptador hacia el AP dedicado está pendiente. |
+| BSR-CAMERA01 | Debian 13 | 1 vCPU / 1 GiB | 12 GiB | `192.168.152.40/24`, Operación | MediaMTX/HLS 8888. El segundo adaptador hacia el AP dedicado requiere una comprobación en KVM. BL-16 fue previamente probado en VMware. |
 | BSR-UTILIDADES01 | Debian 13 | 2 vCPU / 2 GiB | 12 GiB | `192.168.153.10/24`, Utilidades | Contenedores BL-04A/B y BL-08; cliente BL-15. vsftpd TCP 21, API HTTP TCP 8080, OpenSSL TLS TCP 4433. |
 | BSR-UTILIDADES02 | Debian 13 | 1 vCPU / 1 GiB | 12 GiB | `192.168.153.11/24`, Utilidades | Servidor BL-15 TCP 15015; alberga los artefactos asignados a BL-09/10/12/13. |
 
@@ -51,13 +51,14 @@ flowchart LR
   S -. monitoriza .- W
   U1 -. TCP 15015 .- U2
   C -. HLS con autorización .- L
-  AP[AP dedicado + cámara física\nBL-16, integración pendiente] -. segundo adaptador .- C
+  AP[AP dedicado + cámara física\nBL-16 previamente probado] -. segundo adaptador .- C
 ```
 
-BL-16 integra el prototipo ESP8266 tipo deauther y la cámara Wi-Fi mediante un
-AP dedicado. El segundo adaptador de Camera01 no debe crear una ruta por
-defecto. La prueba física de PMF, vídeo y recuperación todavía no está
-acreditada en KVM.
+BL-16 integra el prototipo físico y la cámara Wi-Fi mediante un AP dedicado.
+El caso se marca como previamente probado en el entorno anterior. La topología
+de KVM reserva un segundo adaptador para Camera01; antes de usarlo hay que
+comprobar que no cree una ruta por defecto y guardar evidencia del resultado
+en ese hipervisor.
 
 ## Acceso y comprobación
 
@@ -73,3 +74,7 @@ En Linux usar `cat /etc/os-release`, `ip -br addr`, `ip route`, `ss -lntup`,
 `Get-NetIPConfiguration`, `Get-NetTCPConnection -State Listen` y
 `Get-Service`. Distinguir siempre entre “declarado”, “desplegado” y
 “verificado”.
+
+Para el estado de los 23 casos, consulta el
+[registro del cyber range](estado-casos-vulnerables-migracion.md) y la
+[documentación general](documentacion-cyber-range.md).

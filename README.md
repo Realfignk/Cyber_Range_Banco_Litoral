@@ -5,6 +5,11 @@ Vagrant, Ansible y Docker. Sigue las secciones en orden. Las máquinas del
 laboratorio permanecen en redes privadas aisladas; las descargas se preparan
 en el anfitrión antes del despliegue.
 
+La descripción del diseño y los estados de evaluación está en
+[`docs/documentacion-cyber-range.md`](docs/documentacion-cyber-range.md). Las
+condiciones para las pruebas están en
+[`docs/reglas-de-compromiso.md`](docs/reglas-de-compromiso.md).
+
 ## Requisitos del anfitrión
 
 Se necesita un anfitrión Linux x86-64 con:
@@ -135,8 +140,12 @@ MediaMTX. Verifica sus manifiestos:
 (cd artefactos/mediamtx && sha256sum --strict -c SHA256SUMS)
 ~~~
 
-Los materiales OSINT y del simulador local de BL-13 están versionados
-directamente en Git y tienen sus propios SHA256SUMS.
+Los materiales OSINT y el simulador local benigno de BL-13 están versionados
+directamente en Git y tienen sus propios SHA256SUMS. El binario separado
+`artefactos/registro-local/ssh.install` no está incluido: el playbook actual lo
+espera para BL-13, así que un clon limpio necesita que el equipo proporcione un
+artefacto aprobado para análisis estático antes de aplicar esa etapa. No se
+ejecuta `ssh.install`.
 
 ### Caja local Debian 13
 
@@ -207,6 +216,7 @@ en el anfitrión. Antes de `make up`, comprueba los siguientes archivos:
 | Imágenes Docker BL-04A, BL-04B y BL-08 | Incluidas en artefactos/utilidades01-base/ mediante Git LFS; verifica SHA256SUMS. |
 | MediaMTX de Camera01 | Incluido en artefactos/mediamtx/ mediante Git LFS; verifica SHA256SUMS. |
 | Variables WinRM, AD, Zabbix y otros secretos | Archivos locales cifrados con Ansible Vault en artefactos/; nunca los agregues a Git. |
+| Artefacto estático separado de BL-13 | `artefactos/registro-local/ssh.install` no se distribuye por Git; el playbook actual lo requiere. El equipo debe proporcionar una versión aprobada antes del aprovisionamiento de esa etapa. No ejecutar el archivo. |
 | Credenciales y datos RTSP de la cámara | artefactos/camara/camara.yml, modo 0600; se prepara desde la plantilla configuracion/camara.local.yml.example y queda fuera de Git. |
 
 El código fuente del portal que se construye está versionado en
@@ -436,9 +446,15 @@ Ansible completo de cada nodo. Incluye AD/DNS y usuario de prueba, Docker
 offline, BankSec con el portal completo, Zabbix, OSINT, NFS, los servicios de
 Utilidades, BL-12, BL-13 y MediaMTX. Las VMs no descargan paquetes ni imágenes
 de Internet. BL-12 ya tiene contenedor, límites y unidad systemd definidos;
-falta comprobar la degradación acotada y recuperación desde un clon limpio.
-La reproducción real de BL-16 requiere además que la cámara y el AP estén
+el smoke test de `/salud` y una solicitud `/work` respondió, pero falta
+comprobar la degradación acotada y recuperación. BL-16 queda como previamente
+probado; repetirlo sobre KVM requiere además que la cámara y el AP estén
 disponibles y que la interfaz puente se haya configurado.
+
+Consulta [`docs/documentacion-cyber-range.md`](docs/documentacion-cyber-range.md)
+para la arquitectura, nodos, operación y resumen de estado de los 23 casos.
+Los estados detallados y la evidencia que falta se mantienen en
+[`docs/estado-casos-vulnerables-migracion.md`](docs/estado-casos-vulnerables-migracion.md).
 
 Si una etapa falla, revisa primero el mensaje de Ansible/Vagrant y el insumo
 local que señala; después puedes volver a ejecutar el mismo objetivo para que

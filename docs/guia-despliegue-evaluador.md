@@ -6,6 +6,10 @@ NAT y aplica las configuraciones vulnerables mediante Ansible. La cámara
 física se deja como etapa final porque requiere que el hardware esté
 encendido y conectado a una red que pueda alcanzar BSR-CAMERA01.
 
+La arquitectura, las reglas, los nodos y el estado consolidado de los casos
+están en [`documentacion-cyber-range.md`](documentacion-cyber-range.md) y
+[`reglas-de-compromiso.md`](reglas-de-compromiso.md).
+
 ## Estado y límites de lo que se acredita
 
 - El repositorio y sus playbooks son la fuente de configuración. `make up`
@@ -21,14 +25,16 @@ encendido y conectado a una red que pueda alcanzar BSR-CAMERA01.
   sustituye la comprobación de servicios en el clon recién desplegado.
 - BL-15 usa `configuracion/maquinas/cliente.bin` como cliente oficial en
   BSR-UTILIDADES01 y el servidor Python administrado por systemd en
-  BSR-UTILIDADES02. El playbook toma las dos direcciones del inventario.
+  BSR-UTILIDADES02. El despliegue actualizado dejó el servicio activo, pero el
+  cliente oficial rechaza la respuesta. BL-15 permanece pendiente hasta
+  resolver la compatibilidad y registrar el tráfico de prueba.
 - BL-12 ya tiene un servicio intencionalmente sin límite de concurrencia,
   empaquetado en un contenedor con límites de recursos y systemd en
   BSR-UTILIDADES02. Falta desplegarlo desde un clon limpio y reunir evidencia
   funcional de degradación acotada y recuperación.
-- BL-16 no se considera validado en KVM todavía. La ruta protegida HLS ya está
-  en la plantilla HTTPS; faltan la red del AP, el flujo de la cámara y la
-  prueba de extremo a extremo.
+- BL-16 queda como previamente probado en el entorno anterior. La conexión
+  física del AP/cámara al clon KVM y la revalidación de extremo a extremo deben
+  registrarse si la entrega necesita acreditar específicamente KVM.
 
 ## Requisitos del anfitrión
 
@@ -424,12 +430,15 @@ quieren conservar datos.
 ## Pendientes para declarar la entrega reproducible
 
 - Ejecutar la guía desde un clon limpio y guardar un log único por etapa.
-- Confirmar desde el clon que BL-04A, BL-04B y BL-08 corresponden a las
-  imágenes LFS actuales y que sus comprobaciones funcionales pasan.
+- Incorporar a la evidencia las versiones ya comprobadas por el equipo para
+  BL-04A, BL-04B y BL-08, junto con digest y resultado de la comprobación del
+  caso.
 - Cerrar BL-12 con el caso funcional aislado y su evidencia, o documentar
   formalmente que se entrega solo el control sintético.
-- Resolver la conectividad física y cerrar la prueba HLS/autorización de
-  BL-16 en KVM.
+- BL-16 fue previamente probado; documentar por separado cualquier repetición
+  de la integración física en KVM.
+- Resolver la incompatibilidad entre el protocolo del servidor BL-15 y el
+  cliente oficial antes de capturar la evidencia final.
 - Completar el paquete de insumos offline para Windows, Zabbix, AD, NFS,
   TLS, OSINT y BankSec y añadir manifiestos/hashes.
 - Hacer una restauración final desde snapshot/caja siguiendo estas

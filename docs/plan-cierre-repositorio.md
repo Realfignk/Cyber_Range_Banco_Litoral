@@ -17,23 +17,27 @@ que estén resueltos los bloqueos de artefactos y automatización de la fase 2.
 | KVM, Vagrant y Ansible | Inventario de seis VMs y dos redes aisladas; `make up` y objetivos individuales están definidos; `make stop` conserva discos y `make down` los destruye | Completar preflight de insumos locales y probar desde clon limpio |
 | BankSec | Portal y MariaDB se reconstruyen desde la fuente versionada | Repetir la suite del portal desde clon limpio y registrar hashes/resultados |
 | Utilidades01 | TAR con imágenes BL-04A, BL-04B y BL-08 en Git LFS; playbook carga TAR y Compose | Confirmar que el playbook y sus comprobaciones corresponden a estas imágenes y probar cada servicio |
-| BL-15 | Rol actualizado localmente para instalar `cliente.bin`; servicio Python/systemd en Utilidades02 | Desplegar ambos extremos en KVM y registrar el intercambio en texto claro |
-| BL-12 | Servicio vulnerable y contenedor limitado ya definidos en el repositorio | Desplegar desde clon limpio y medir degradación/recuperación sin afectar a otras cargas |
-| BL-16 | Playbook instala MediaMTX; ruta HLS Nginx y conectividad física aún sin integrar en el clon | Configurar el segundo adaptador en puente hacia el AP dedicado, reproducir la configuración de VMware, proteger la ruta y probar vídeo/autorización |
+| BL-15 | Servicio desplegado en Utilidades02 y cliente oficial instalado en Utilidades01; el cliente rechaza la respuesta del servidor | Alinear la respuesta con lo que espera `cliente.bin`, repetir la consulta y guardar PCAP saneado |
+| BL-12 | Servicio en contenedor con límites; `/salud` y una petición `/work` respondieron HTTP 200 | Medir degradación acotada y recuperación; el smoke test no acredita CWE-770 |
+| BL-16 | Previamente probado en VMware; automatización MediaMTX presente en el repositorio | Mantener el estado histórico; documentar por separado una revalidación KVM si es requisito de entrega |
+| Casos Windows | El equipo reporta que BL-05B, BL-06A, BL-07A y BL-11A pasaron en Windows KVM | Adjuntar salidas saneadas y evidencia por caso al paquete de entrega |
+| BL-04A/B y BL-08 | El equipo reporta que comprobó las versiones de los servicios | Relacionar versiones con digest y guardar la comprobación reproducible del comportamiento |
 | NFS BL-06B | Playbook y lote offline verificado están en el repositorio; el TAR está en Git LFS | Confirmar instalación en Security01 durante la prueba integral del clon |
-| Paquete de entrega | Hay guías por componente y una guía del evaluador en progreso local | Congelar inventario de artefactos, correr una prueba de extremo a extremo y publicar una revisión/tag |
+| Documentación | Guía del evaluador, catálogo, fichas de VMs, reglas de compromiso y documento general del range | Completar evidencia de cada caso, ensayo integral desde clon limpio y reporte posterior a la evaluación |
 
 ## Fase 1: congelar y ordenar el cambio actual
 
-1. Revisar los cambios locales de README, guías y rol de BL-15. Confirmar que
-   `consulta-referencias` ejecuta el `cliente.bin` copiado por Ansible y que
-   el servicio usa las IP del inventario.
+1. Confirmar que `consulta-referencias` ejecuta el `cliente.bin` copiado por
+   Ansible y que el servicio usa las IP del inventario. El despliegue actual
+   deja el servicio activo, pero el cliente rechaza su respuesta; resolver
+   esa incompatibilidad antes de cerrar BL-15.
 2. Confirmar que `artefactos/utilidades01-base/imagenes.tar` se descarga como
    objeto LFS real y que su manifiesto coincide. No reconstruirlo con
    `make lote-utilidades01` durante esta fase: ese objetivo crea otra revisión
    desde los Dockerfiles del repositorio.
-3. Actualizar los documentos de estado para que distingan evidencia VMware,
-   evidencia KVM y evidencia aún pendiente.
+3. Mantener los documentos de estado separados entre casos reportados como
+   verificados por el equipo, casos previamente probados en otro entorno y
+   evidencia aún pendiente. Adjuntar después las salidas saneadas.
 4. Confirmar que no se versionan claves privadas, credenciales reales,
    certificados privados, discos ni evidencia local. Mantener esos materiales
    en un paquete privado con manifiesto SHA-256.

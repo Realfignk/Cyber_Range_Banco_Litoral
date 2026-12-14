@@ -1,64 +1,37 @@
-# Revisión de documentación del proyecto
+# Checklist de documentación del cyber range
 
-Esta revisión contrasta el repositorio con los entregables del Proyecto
-Integrador y la guía de cyber ranges. El inventario describe el estado visible
-en el repositorio al 12 de diciembre de 2026. Los casos vulnerables que todavía
-están en proceso de carga quedan como pendientes hasta probarlos en KVM.
+Actualizado: 14 de diciembre de 2026. Este checklist cubre el cyber range y
+su evaluación. La ficha documental del prototipo físico está terminada por
+separado y no se vuelve a desarrollar aquí.
 
-## Entregables y estado
-
-| Entregable | Estado en el repositorio | Qué falta para cerrarlo |
+| Entregable | Estado | Trabajo restante |
 |---|---|---|
-| Ficha técnica del cyber range | Parcial. El README y las guías describen KVM/libvirt, Vagrant, Ansible, Docker, redes, despliegues y algunos servicios | Consolidar en una ficha los nodos, sistema operativo y versión, IP/máscara, servicios y puertos, cuentas señuelo, ubicación de logs y restauración |
-| Diagrama de red | Parcial. El inventario declara dos segmentos privados e IPs | Añadir diagrama legible con anfitrión, puentes, segmentos, VMs, IPs, servicios, accesos de administración y cámara física cuando se integre |
-| Tipo y capas NICE del range | Parcial. El proyecto combina VMs y prototipo físico, con KVM/libvirt, Vagrant, Ansible y Docker descritos en la guía | Declarar y justificar formalmente «híbrido»; enumerar infraestructura subyacente, hipervisor/virtualización, orquestación y nodos objetivo. Indicar si hay RLMS o que no se usa |
-| Automatización e IaC | Parcial. Hay Vagrant, playbooks y Compose, con validación de sintaxis y algunos despliegues ensayados | Documentar desde clon limpio el ciclo completo, credenciales externas, dependencias offline, arranque, comprobación, apagado y destrucción. Probarlo en otro anfitrión |
-| Matriz de 16 elementos / 23 casos | Parcial. Está la matriz y hay un estado de casos reportado por el equipo | Tras la carga, corregir filas contra el comportamiento real, fijar referencias CWE/CVE justificadas, objetivo pedagógico, VM, prerequisitos, acceso, evidencia, reinicio y estado verificado |
-| Evidencia por caso | Parcial. Hay registros de infraestructura y materiales, más una lista de evidencia pendiente por caso | Guardar por caso fecha, host/IP, versión/hash, configuración relevante, pasos autorizados, resultado, logs/capturas/PCAP y limpieza o restauración. No incluir secretos reales |
-| Logs y trazabilidad | Parcial. Zabbix y registros locales están descritos; existen rutas de evidencias fuera del repositorio | Inventariar rutas por VM, retención, sincronización horaria, qué eventos se centralizan y cómo exportarlos para el evaluador |
-| Ficha del prototipo físico | Pendiente de completar en la documentación del repositorio | Plataforma y componentes, BOM/costo, diagrama, principio de funcionamiento, firmware/configuración, manual, fotografías, seguridad y resultado de prueba en laboratorio |
-| Integración hardware con el range | Pendiente de cámara y validación física | Documentar el punto de integración requerido, conexión, IP/configuración, acceso autorizado, prueba con el prototipo y evidencia. La guía requiere indicar en qué fase del pentest se usó |
-| Reglas de compromiso y acceso | No se encontró un documento consolidado en `docs/` | Preparar alcance/IPs, ventanas, técnicas permitidas/prohibidas, datos ficticios, contactos, límites de carga, autorización, manejo de evidencia, parada de emergencia y procedimiento de restauración |
-| Plan de prueba del equipo evaluador | Pendiente para el pentest cruzado | Metodología, alcance/restricciones, hipótesis, herramientas aprobadas, criterio de éxito y plan de registro de evidencia |
-| Autoevaluación NICE | No se encontró checklist completo en `docs/` | Completar caso de uso, ubicación, nivel operativo, currículo, NICE/PTES/OWASP, evaluación individual/equipo, repetición de escenarios, registro/replay y capacidad de usuarios |
-| Reporte técnico del pentest | Es una fase posterior, todavía no realizada según el alcance acordado | Metodología y evidencia por fase, hallazgo-riesgo-PoC-mitigación, CVSS, anexos y uso/evidencia del prototipo |
-| Reporte ejecutivo y mitigaciones | Fase posterior al pentest | Resumen para dirección, riesgos priorizados, impacto y roadmap de mitigación |
-| Guía de instalación para docente | Parcial. Hay instrucciones para KVM y despliegue de componentes | Probar siguiendo el repositorio desde cero en una máquina limpia, completar faltantes de insumos offline y documentar resultados esperados y resolución de fallos |
+| Arquitectura y tipo de range | Documentado en `documentacion-cyber-range.md` y `fichas-tecnicas-vms.md` | Confirmar las interfaces reales después de la instalación limpia, en especial el segundo adaptador de Camera01. |
+| Direccionamiento, servicios y VMs | Inventario, topología y fichas documentados | Completar evidencia observada de versiones, puertos y estado por VM en el paquete de entrega. |
+| Automatización e IaC | Vagrant/libvirt, Ansible, Compose y objetivos Make están documentados | Completar un `make up` desde clon limpio con todos los insumos y guardar salida por etapa. |
+| Preparación offline | README identifica cajas, artefactos, Git LFS, paquetes y secretos externos | Validar en el clon limpio que cada lote LFS/local corresponda a los manifiestos publicados. |
+| Catálogo y matriz de los 23 casos | Catálogo técnico y estado por caso presentes | Adjuntar evidencia de cierre; no cambiar pendientes a verificados por tener playbook o smoke test. |
+| Pruebas Windows | El equipo reporta éxito para BL-05B, BL-06A, BL-07A y BL-11A | Guardar salidas saneadas de configuración y prueba en el paquete de evidencia. |
+| BL-04A, BL-04B y BL-08 | El equipo reporta que las versiones fueron comprobadas | Asociar versiones a digests y documentar una comprobación del comportamiento por servicio. |
+| BL-12 | Imagen, contenedor y servicio desplegados; smoke test de `/salud` y `/work` respondido | Medir degradación acotada y recuperación dentro de la VM/servicio aislado y conservar datos antes/durante/después. |
+| BL-13 | Simulador y documentación estática presentes | Confirmar la evidencia de alerta y recuperación de Zabbix. `ssh.install` queda para análisis estático y no se ejecuta. |
+| BL-15 | Servicio activo, pero cliente oficial rechaza la respuesta | Alinear cliente y servidor; luego guardar una captura limitada al segmento de utilidades y sanear el PCAP. |
+| BL-16 | Previamente probado en el entorno anterior | Registrar aparte la integración y cualquier revalidación en KVM si se requiere. |
+| Reglas de compromiso | Se documentan en `reglas-de-compromiso.md` | Añadir fechas, contacto responsable y ventana de evaluación cuando se acuerden. |
+| Evidencia y trazabilidad | Rutas y formatos de origen descritos | Acordar un destino único, control de acceso y retención para la evidencia entregable. |
+| Alineación NICE | Capas de herramienta y competencias descritas de forma funcional | Hacer el mapeo formal a las versiones vigentes del NICE Framework y al currículo si el entregable académico lo exige. |
+| Reporte técnico y ejecutivo del pentest | Pendiente de la evaluación cruzada | Preparar los reportes después de recibir hallazgos y evidencia del equipo evaluador. |
+| Documentación del prototipo | Completa fuera de este paquete de documentación del range, según el equipo | Incorporarla como anexo separado a la entrega académica, si corresponde. |
 
-## Documentación que ya existe
+## Criterios de estado
 
-- `README.md` describe arquitectura, redes, fases de despliegue y pruebas de
-  varios servicios.
-- `docs/reconstruccion-kvm-docente.md` explica preparación, aprovisionamiento y
-  reconstrucción del portal en una instancia de evaluación.
-- `docs/windows2025-kvm.md`, `docs/zabbix-kvm.md` y
-  `docs/utilidades01-kvm.md` detallan componentes específicos y evidencia de
-  ensayos.
-- `docs/estado-casos-vulnerables-migracion.md` mantiene los estados informados
-  para los 23 casos y qué evidencia falta.
-- `docs/configurar-maquinas-ansible.md` explica cómo extender los playbooks.
-
-## Orden recomendado para cerrar la documentación
-
-1. Congelar una copia del estado actual del repositorio antes de incorporar los
-   cambios de vulnerabilidades.
-2. Terminar la carga y verificación de los casos en KVM. Registrar evidencia
-   mientras se prueba cada uno.
-3. Actualizar fichas por VM y la matriz con versiones, puertos, cuentas
-   señuelo, logs y restauración observados.
-4. Completar el diagrama de red, la ficha NICE, la autoevaluación y las reglas
-   de compromiso para el equipo evaluador.
-5. Repetir la instalación desde un clon limpio y confirmar el procedimiento de
-   recuperación.
-6. Completar la ficha del prototipo y la prueba de integración física cuando
-   la cámara esté disponible.
-7. Elaborar el reporte técnico y ejecutivo después del pentest cruzado, con
-   hallazgos y mitigaciones basados en evidencia real.
-
-## Criterio de estado
-
-Usar «diseñado» para una propuesta, «cargado» para una configuración copiada,
-«verificado» solo cuando exista una prueba repetible en la VM de evaluación y
-«restaurado» cuando se haya probado volver al estado previsto. Un archivo de
-configuración o una salida de sintaxis de Ansible por sí solos no acreditan el
-funcionamiento de una vulnerabilidad.
+- **Documentado:** existe una descripción para que otra persona entienda el
+  diseño o el procedimiento.
+- **Desplegado:** la configuración o artefacto se aplicó a una VM o servicio.
+- **Smoke test:** responde una comprobación básica, sin acreditar el caso.
+- **Verificado por el equipo:** el equipo informa que la prueba pasó; archivar
+  la evidencia antes de usar “cerrado”.
+- **Previamente probado:** el caso funcionó en una ejecución anterior o en otro
+  hipervisor; no se generaliza al clon KVM.
+- **Cerrado:** una evidencia repetible identifica entorno, fecha, artefacto,
+  resultado y recuperación.
