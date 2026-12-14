@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+
+{% block title %}Clientes | Banco Litoral{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2>Administración de clientes</h2>
+    <p class="text-secondary">
+        Consulta de clientes registrados en el banco.
+    </p>
+</div>
+
+<div class="card p-4 mb-4">
+    <form method="GET" action="{{ url_for('clients.list_clients') }}">
+        <div class="row g-2">
+            <div class="col-md-9">
+                <label for="buscar" class="form-label">
+                    Buscar cliente
+                </label>
+                <input
+                    type="search"
+                    id="buscar"
+                    name="buscar"
+                    class="form-control"
+                    value="{{ buscar }}"
+                    placeholder="Nombre, apellido, código, usuario o correo"
+                    maxlength="100"
+                >
+            </div>
+            <div class="col-md-3 d-flex align-items-end gap-2">
+                <button type="submit" class="btn btn-bank">
+                    Buscar
+                </button>
+                <a href="{{ url_for('clients.list_clients') }}"
+                   class="btn btn-outline-secondary">
+                    Limpiar
+                </a>
+            </div>
+        </div>
+    </form>
+</div>
+
+<div class="card p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0">Clientes registrados</h5>
+        <span class="badge text-bg-secondary">
+            {{ total }} resultados
+        </span>
+    </div>
+
+    {% if clientes %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Código</th>
+                    <th>Nombre completo</th>
+                    <th>Usuario</th>
+                    <th>Correo</th>
+                    <th>Estado</th>
+                    <th>Cuentas</th>
+                    <th>Detalle</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cliente in clientes %}
+                <tr>
+                    <td class="fw-semibold">
+                        {{ cliente.codigo_cliente }}
+                    </td>
+                    <td>
+                        {{ cliente.nombres }} {{ cliente.apellidos }}
+                    </td>
+                    <td>{{ cliente.nombre_usuario }}</td>
+                    <td>{{ cliente.correo }}</td>
+                    <td>
+                        {% if cliente.estado_cliente == "activo"
+                              and cliente.estado_usuario == "activo" %}
+                            <span class="badge text-bg-success">Activo</span>
+                        {% else %}
+                            <span class="badge text-bg-warning">Inactivo</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ cliente.total_cuentas }}</td>
+                    <td>
+                        <a
+                            href="{{ url_for(
+                                'clients.client_detail',
+                                cliente_id=cliente.id
+                            ) }}"
+                            class="btn btn-sm btn-outline-primary"
+                        >
+                            Consultar
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="text-secondary mb-0">
+        No se encontraron clientes con esos criterios.
+    </p>
+    {% endif %}
+
+    <div class="d-flex justify-content-between align-items-center mt-3">
+        <span class="text-secondary small">
+            Página {{ page }} de {{ total_pages }}
+        </span>
+
+        <div class="btn-group">
+            {% if page > 1 %}
+            <a
+                class="btn btn-outline-secondary btn-sm"
+                href="{{ url_for(
+                    'clients.list_clients',
+                    pagina=page-1,
+                    buscar=buscar
+                ) }}"
+            >
+                Anterior
+            </a>
+            {% endif %}
+
+            {% if page < total_pages %}
+            <a
+                class="btn btn-outline-secondary btn-sm"
+                href="{{ url_for(
+                    'clients.list_clients',
+                    pagina=page+1,
+                    buscar=buscar
+                ) }}"
+            >
+                Siguiente
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<a href="{{ url_for('empleado_dashboard') }}"
+   class="btn btn-outline-secondary mt-3">
+    Volver al panel
+</a>
+{% endblock %}

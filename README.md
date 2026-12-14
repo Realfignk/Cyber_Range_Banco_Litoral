@@ -67,23 +67,19 @@ tienen DHCP, DNS, NAT ni reenvío. Las VMs no deben tener rutas por defecto.
 Camera01 puede recibir un segundo adaptador en puente a un AP dedicado cuando
 se habilite la prueba física.
 
-make redes solo comprueba que las redes ya estén definidas y activas. Para
-generarlas e instalarlas una primera vez:
+`make preparar-redes` genera, define y activa estas dos redes aisladas. Es
+idempotente: si una red ya existe, primero valida que conserve exactamente el
+aislamiento esperado; se detiene si encuentra una definición distinta.
+`make up` ejecuta este paso automáticamente. Para prepararlas manualmente:
 
 ~~~sh
 make redes-xml
-sudo virsh -c qemu:///system net-define artefactos/redes/operacion.xml
-sudo virsh -c qemu:///system net-define artefactos/redes/utilidades.xml
-sudo virsh -c qemu:///system net-autostart banco-litoral-operacion
-sudo virsh -c qemu:///system net-autostart banco-litoral-utilidades
-sudo virsh -c qemu:///system net-start banco-litoral-operacion
-sudo virsh -c qemu:///system net-start banco-litoral-utilidades
+make preparar-redes
 make redes
 ~~~
 
-Si una red ya existe, inspecciónala con virsh net-dumpxml y virsh net-info;
-no la redefinas hasta confirmar que pertenece a este proyecto y mantiene el
-aislamiento esperado.
+El usuario debe tener permiso para administrar libvirt del sistema. No se
+redefinen redes existentes que no coincidan con los XML esperados.
 
 ## Comandos del proyecto
 
@@ -93,7 +89,8 @@ aislamiento esperado.
 | vagrant validate | Valida la sintaxis de Vagrantfile. |
 | make redes-xml | Genera los XML de las dos redes a partir del inventario. |
 | make redes | Comprueba que las redes aisladas estén activas y coincidan con el inventario. |
-| make preflight | Comprueba el lote NFS y que exista el TAR de imágenes de Utilidades01. No valida todas las cajas ni credenciales locales. |
+| make preparar-redes | Define/activa las redes aisladas del proyecto; valida primero cualquier definición existente. `make up` lo ejecuta automáticamente. |
+| make preflight | Comprueba el lote NFS y la presencia del TAR de Utilidades01; no verifica todos los insumos locales de las seis VMs. |
 | make preflight-piloto | Verifica el manifiesto y los paquetes offline de Docker/Compose para Linux01. |
 | make preflight-utilidades01 | Verifica el TAR y SHA-256 de las imágenes base de Utilidades01. |
 | make preflight-camera | Comprueba que exista el archivo privado de cámara y que sus permisos sean 0600. |
@@ -107,6 +104,7 @@ aislamiento esperado.
 | make nfs-lote | Genera el lote offline de NFS en un anfitrión Debian conectado. |
 | make lote-banksec, make lote-portal-banksec | Construye y guarda las imágenes Docker de BankSec desde las ruedas locales. |
 | make lote-utilidades01 | Construye el TAR local de imágenes base de Utilidades01. |
+| make lote-bl12 | Verifica y carga la base Python LFS y construye el TAR de BL-12 sin red. |
 
 make up no descarga cajas, artefactos, paquetes ni secretos. Una vez preparados,
 los agregadores configuracion/bsr-*.yml aplican automáticamente la configuración
@@ -161,6 +159,7 @@ vagrant box list
 
 El script verifica hashes, crea la caja y genera la ISO cloud-init y la clave
 SSH local. No subas la caja, ISO ni clave privada a Git.
+La lista de Vagrant debe mostrar `banco-litoral/debian13 (libvirt, 0)`.
 
 ### 3. Preparar Windows Server 2025
 
@@ -170,10 +169,21 @@ para WinRM/AD. Sigue [Windows Server 2025 en KVM](docs/windows2025-kvm.md)
 para crear la caja, habilitar WinRM HTTPS y registrarla. Guarda certificados,
 contraseñas y Vault fuera de Git, bajo artefactos/windows/.
 
+Registra la caja local y confirma ambos nombres antes de levantar el rango:
+
+~~~sh
+vagrant box add --name banco-litoral/windows2025-local --provider libvirt \
+  artefactos/windows/windows2025-libvirt-local.box
+vagrant box list
+~~~
+
+La lista debe mostrar `banco-litoral/debian13` y
+`banco-litoral/windows2025-local`, ambos para `libvirt`.
+
 ### 4. Preparar paquetes, imágenes y secretos locales
 
 Las VMs están aisladas; los insumos que no están en Git se generan o descargan
-en el anfitrión. Antes de make up, comprueba los siguientes archivos:
+en el anfitrión. Antes de `make up`, comprueba los siguientes archivos:
 
 | Insumo local | Ubicación y preparación |
 |---|---|
@@ -251,17 +261,30 @@ ansible-vault create --vault-password-file artefactos/.vault_pass \
   artefactos/ansible.vault.yml
 ~~~
 
-En el editor que abre Ansible Vault incluye `ansible_password`,
-`ansible_winrm_ca_trust_path`, `banco_winrm_usuario_inicial`,
-`vault_ad_dsrm_password` y `vault_bl06a_password_mant`, usando la contraseña y
-la CA generadas por el preparador, la cuenta local inicial de Windows y
-contraseñas únicas para DSRM y `mant`. Protege el archivo Vault y su contraseña;
-ambos quedan fuera de Git. Para pasar el Vault a los playbooks de Make:
+En el editor que abre Ansible Vault incluye `banco_winrm_usuario_inicial`,
+`vault_ad_dsrm_password` y `vault_bl06a_password_mant`. Usa la cuenta local
+inicial de Windows y contraseñas únicas para DSRM y `mant`. Los datos de
+conexión WinRM (`ansible_user`, `ansible_password` y
+`ansible_winrm_ca_trust_path`) permanecen en el archivo privado
+`winrm.vars.yml` creado por el preparador; no los copies al Vault global.
+Protege ambos archivos y la contraseña del Vault; quedan fuera de Git.
+
+Para pasar el Vault a todos los playbooks y limitar el archivo WinRM al
+agregador de Windows:
 
 ~~~sh
 ANSIBLE_OPTS='--vault-password-file artefactos/.vault_pass -e @artefactos/ansible.vault.yml' \
+WINDOWS_ANSIBLE_OPTS='-e @artefactos/windows/bsr-windows01/winrm.vars.yml' \
   make up
 ~~~
+
+Make usa las llaves privadas de cada Debian desde `artefactos/cajas*/` y el
+usuario `debian` al ejecutar sus playbooks. Si una llave tiene otra ruta,
+puedes cambiarla con `ANSIBLE_LINUX01_OPTS`, `ANSIBLE_SECURITY01_OPTS`,
+`ANSIBLE_UTILIDADES01_OPTS`, `ANSIBLE_UTILIDADES02_OPTS` o
+`ANSIBLE_CAMERA01_OPTS`. Para reintentar Windows después de promoverlo al
+dominio, cambia `WINDOWS_ANSIBLE_OPTS` para cargar
+`winrm-dominio.vars.yml` en lugar de `winrm.vars.yml`.
 
 Después de promover Windows a controlador de dominio, configura
 `artefactos/windows/bsr-windows01/winrm-dominio.vars.yml` con la credencial
@@ -361,9 +384,9 @@ El objetivo crea/inicia Windows01, Linux01, Security01, Utilidades01,
 Utilidades02 y Camera01, en ese orden, y aplica automáticamente el agregador
 Ansible completo de cada nodo. Incluye AD/DNS y usuario de prueba, Docker
 offline, BankSec con el portal completo, Zabbix, OSINT, NFS, los servicios de
-Utilidades, BL-13 y MediaMTX. Las VMs no descargan paquetes ni imágenes de
-Internet. BL-12 funcional sigue pendiente: el repositorio solo tiene su
-verificación defensiva sintética, no el servicio de evaluación desplegable.
+Utilidades, BL-12, BL-13 y MediaMTX. Las VMs no descargan paquetes ni imágenes
+de Internet. BL-12 ya tiene contenedor, límites y unidad systemd definidos;
+falta comprobar la degradación acotada y recuperación desde un clon limpio.
 La reproducción real de BL-16 requiere además que la cámara y el AP estén
 disponibles y que la interfaz puente se haya configurado.
 

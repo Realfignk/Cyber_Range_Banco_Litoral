@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block title %}Administración | Banco Litoral{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2>Panel de administración</h2>
+    <p class="text-secondary">
+        Administración general del Banco Litoral.
+    </p>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-4">
+        <div class="card p-4 h-100">
+            <h5>Usuarios</h5>
+            <p class="text-secondary">
+                Gestión de empleados, auditores y clientes.
+            </p>
+            <a href="{{ url_for('admin_users.list_users') }}"
+               class="btn btn-bank btn-sm">
+                Administrar usuarios
+            </a>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card p-4 h-100">
+            <h5>Cuentas bancarias</h5>
+            <p class="text-secondary">
+                Consulta general de cuentas, clientes y saldos.
+            </p>
+            <a href="{{ url_for('accounts.admin_accounts') }}"
+               class="btn btn-bank btn-sm">
+                Consultar cuentas
+            </a>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card p-4 h-100">
+            <h5>Movimientos</h5>
+            <p class="text-secondary">
+                Consulta global de depósitos, retiros y operaciones.
+            </p>
+            <a href="{{ url_for('movements.admin_movements') }}"
+               class="btn btn-bank btn-sm">
+                Consultar movimientos
+            </a>
+        </div>
+    </div>
+
+
+    <div class="col-md-4">
+        <div class="card p-4 h-100">
+            <h5>Auditoría</h5>
+            <p class="text-secondary">
+                Consulta de eventos de seguridad y operaciones del sistema.
+            </p>
+            <a href="{{ url_for('audit.audit_log') }}"
+               class="btn btn-bank btn-sm">
+                Consultar auditoría
+            </a>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

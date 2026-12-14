@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block title %}Consulta de cuentas | Banco Litoral{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2>Consulta general de cuentas</h2>
+    <p class="text-secondary">
+        Vista de supervisión. Esta sección no permite modificar cuentas.
+    </p>
+</div>
+
+<div class="card p-4">
+    {% if cuentas %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Número de cuenta</th>
+                    <th>Cliente</th>
+                    <th>Código de cliente</th>
+                    <th>Usuario</th>
+                    <th>Tipo</th>
+                    <th>Saldo</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cuenta in cuentas %}
+                <tr>
+                    <td class="fw-semibold">{{ cuenta.numero_cuenta }}</td>
+                    <td>{{ cuenta.nombres }} {{ cuenta.apellidos }}</td>
+                    <td>{{ cuenta.codigo_cliente }}</td>
+                    <td>{{ cuenta.nombre_usuario }}</td>
+                    <td>{{ cuenta.tipo|capitalize }}</td>
+                    <td>{{ cuenta.moneda }} {{ "%.2f"|format(cuenta.saldo) }}</td>
+                    <td>
+                        {% if cuenta.estado == "activa" %}
+                            <span class="badge text-bg-success">Activa</span>
+                        {% elif cuenta.estado == "bloqueada" %}
+                            <span class="badge text-bg-warning">Bloqueada</span>
+                        {% else %}
+                            <span class="badge text-bg-secondary">Cerrada</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        <p class="text-secondary mb-0">Todavía no hay cuentas registradas.</p>
+    {% endif %}
+</div>
+
+<a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-secondary mt-3">
+    Volver al panel
+</a>
+{% endblock %}

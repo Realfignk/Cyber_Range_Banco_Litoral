@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+
+{% block title %}Nuevo usuario | Banco Litoral{% endblock %}
+
+{% block content %}
+
+<div class="mb-4">
+    <h2>Registrar usuario</h2>
+    <p class="text-secondary">
+        Crear una cuenta para el personal o un cliente del banco.
+    </p>
+</div>
+
+<div class="card p-4">
+
+    <form method="POST"
+          action="{{ url_for('admin_users.create_user') }}">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <div class="row g-3">
+
+            <div class="col-md-6">
+                <label class="form-label">Nombre de usuario</label>
+                <input type="text"
+                       name="nombre_usuario"
+                       class="form-control"
+                       minlength="3"
+                       maxlength="50"
+                       pattern="[A-Za-z0-9._-]+"
+                       autocomplete="off"
+                       required>
+                <div class="form-text">
+                    Letras, números, punto, guion y guion bajo.
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Correo electrónico</label>
+                <input type="email"
+                       name="correo"
+                       class="form-control"
+                       maxlength="254"
+                       autocomplete="email"
+                       required>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Rol</label>
+                <select name="rol" class="form-select" required>
+                    <option value="">Seleccionar rol</option>
+
+                    {% for item in roles %}
+                    <option value="{{ item.codigo }}">
+                        {{ item.codigo|capitalize }}
+                    </option>
+                    {% endfor %}
+
+                </select>
+                <div class="form-text">
+                    No se permite crear administradores desde este formulario.
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Nombres</label>
+                <input type="text"
+                       name="nombres"
+                       class="form-control"
+                       maxlength="100"
+                       autocomplete="given-name" required>
+                <div class="form-text">
+                    Obligatorio para todos los roles.
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Apellidos</label>
+                <input type="text"
+                       name="apellidos"
+                       class="form-control"
+                       maxlength="100"
+                       autocomplete="family-name" required>
+                <div class="form-text">
+                    Obligatorio para todos los roles.
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Contraseña inicial</label>
+                <input type="password"
+                       name="password"
+                       class="form-control"
+                       minlength="12"
+                       maxlength="128"
+                       autocomplete="new-password"
+                       required>
+                <div class="form-text">
+                    Mínimo 12 caracteres, con letras y números.
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Confirmar contraseña</label>
+                <input type="password"
+                       name="password_confirm"
+                       class="form-control"
+                       minlength="12"
+                       maxlength="128"
+                       autocomplete="new-password"
+                       required>
+            </div>
+
+        </div>
+
+        <hr class="my-4">
+
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-bank">
+                Crear usuario
+            </button>
+
+            <a href="{{ url_for('admin_users.list_users') }}"
+               class="btn btn-outline-secondary">
+                Cancelar
+            </a>
+        </div>
+
+    </form>
+
+</div>
+
+{% endblock %}

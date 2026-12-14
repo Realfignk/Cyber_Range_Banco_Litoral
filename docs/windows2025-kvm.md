@@ -77,6 +77,15 @@ Para registrar la caja en Vagrant se usa el nombre
 del ensayo, `aprovisionamiento/Dockerfile.vagrant-windows` añade el cliente
 WinRM a una imagen de herramientas separada de la usada para Debian.
 
+En un anfitrión nuevo, registra la caja local y confirma que Vagrant reconoce
+el proveedor antes de ejecutar `make up`:
+
+```sh
+vagrant box add --name banco-litoral/windows2025-local --provider libvirt \
+  artefactos/windows/windows2025-libvirt-local.box
+vagrant box list
+```
+
 ## Evidencia del ensayo local
 
 El 12 de diciembre de 2026 Ansible recibió `pong` por WinRM HTTPS con

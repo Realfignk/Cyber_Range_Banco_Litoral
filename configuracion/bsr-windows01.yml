@@ -1,6 +1,7 @@
 ---
 - ansible.builtin.import_playbook: site.yml
 - ansible.builtin.import_playbook: ad-dns.yml
+- ansible.builtin.import_playbook: ad-usuario-prueba.yml
 - ansible.builtin.import_playbook: zabbix-agentes.yml
 - ansible.builtin.import_playbook: bl06a-clave-compartida.yml
 - ansible.builtin.import_playbook: maquinas/bsr-windows01.yml

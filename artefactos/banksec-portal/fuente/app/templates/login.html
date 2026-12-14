@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block title %}Iniciar sesión | Banco Litoral{% endblock %}
+
+{% block content %}
+
+<div class="row justify-content-center mt-5">
+    <div class="col-md-6 col-lg-5">
+
+        <div class="card">
+            <div class="card-body p-4 p-md-5">
+
+                <div class="text-center mb-4">
+                    <h2 class="fw-bold">Bienvenido</h2>
+                    <p class="text-secondary">
+                        Accede al portal de Banco Litoral
+                    </p>
+                </div>
+
+                <form method="POST" action="{{ url_for('auth.login') }}">
+
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="{{ csrf_token() }}"
+                    >
+
+                    <div class="mb-3">
+                        <label for="username" class="form-label">
+                            Nombre de usuario
+                        </label>
+
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="username"
+                            name="username"
+                            maxlength="50"
+                            autocomplete="username"
+                            required
+                            autofocus
+                        >
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="password" class="form-label">
+                            Contraseña
+                        </label>
+
+                        <input
+                            type="password"
+                            class="form-control"
+                            id="password"
+                            name="password"
+                            autocomplete="current-password"
+                            required
+                        >
+                    </div>
+
+                    <button
+                        type="submit"
+                        class="btn btn-bank w-100 py-2">
+                        Iniciar sesión
+                    </button>
+
+                </form>
+
+                <hr class="my-4">
+
+                <p class="text-center text-secondary small mb-0">
+                    Acceso exclusivo para usuarios autorizados.
+                </p>
+
+            </div>
+        </div>
+
+    </div>
+</div>
+
+{% endblock %}

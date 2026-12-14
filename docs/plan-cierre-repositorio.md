@@ -14,11 +14,11 @@ que estén resueltos los bloqueos de artefactos y automatización de la fase 2.
 
 | Área | Estado actual | Cierre requerido |
 |---|---|---|
-| KVM, Vagrant y Ansible | Inventario de seis VMs y dos redes aisladas; `make up` y objetivos individuales ya están definidos en Makefile; `make stop` conserva discos y `make down` los destruye | Completar la imagen/servicio de BL-12 y probar desde clon limpio |
+| KVM, Vagrant y Ansible | Inventario de seis VMs y dos redes aisladas; `make up` y objetivos individuales están definidos; `make stop` conserva discos y `make down` los destruye | Completar preflight de insumos locales y probar desde clon limpio |
 | BankSec | Portal y MariaDB se reconstruyen desde la fuente versionada | Repetir la suite del portal desde clon limpio y registrar hashes/resultados |
 | Utilidades01 | TAR con imágenes BL-04A, BL-04B y BL-08 en Git LFS; playbook carga TAR y Compose | Confirmar que el playbook y sus comprobaciones corresponden a estas imágenes y probar cada servicio |
 | BL-15 | Rol actualizado localmente para instalar `cliente.bin`; servicio Python/systemd en Utilidades02 | Desplegar ambos extremos en KVM y registrar el intercambio en texto claro |
-| BL-12 | QA sintética demuestra cupo/rechazo/recuperación; no acredita una debilidad funcional CWE-770 | Implementar el caso dentro de un contenedor limitado y medir degradación/recuperación sin afectar a otras cargas |
+| BL-12 | Servicio vulnerable y contenedor limitado ya definidos en el repositorio | Desplegar desde clon limpio y medir degradación/recuperación sin afectar a otras cargas |
 | BL-16 | Playbook instala MediaMTX; ruta HLS Nginx y conectividad física aún sin integrar en el clon | Configurar el segundo adaptador en puente hacia el AP dedicado, reproducir la configuración de VMware, proteger la ruta y probar vídeo/autorización |
 | NFS BL-06B | Playbook y lote offline verificado están en el repositorio; el TAR está en Git LFS | Confirmar instalación en Security01 durante la prueba integral del clon |
 | Paquete de entrega | Hay guías por componente y una guía del evaluador en progreso local | Congelar inventario de artefactos, correr una prueba de extremo a extremo y publicar una revisión/tag |
@@ -76,23 +76,22 @@ objeto LFS y los documentos sin mezclas de estado anterior.
 los requisitos de ejecución están enumerados y no hay discrepancia entre
 artefactos y verificadores.
 
-## Fase 3: implementar BL-12 en contenedor aislado
+## Fase 3: verificar BL-12 en contenedor aislado
 
-1. Confirmar CWE-770 como el caso: consumo de recursos sin un límite adecuado
-   que provoca degradación observable.
-2. Usar un contenedor dedicado en BSR-UTILIDADES02, unido solo a la red
-   privada de Utilidades. No alojarlo en BSR-SECURITY01, que ejecuta Zabbix.
-3. Usar solicitudes sintéticas con cantidad y duración fijas. El límite del
-   contenedor debe impedir que el ensayo afecte al anfitrión, BankSec, Zabbix o
-   los otros servicios.
-4. Capturar línea base, degradación/respuestas, evento del límite de recursos,
-   recuperación del servicio y estado de las VMs vecinas.
-5. Guardar un snapshot limpio y un procedimiento de recreación/limpieza.
+1. Verificar el TAR base LFS y generar la imagen del servicio con
+   `make lote-bl12`.
+2. Desplegar solamente en BSR-UTILIDADES02 y comprobar `/salud` y el estado
+   de la unidad systemd.
+3. Antes de una prueba de carga, definir un número fijo de solicitudes y una
+   duración breve; mantener los límites de memoria, CPU y procesos del
+   contenedor.
+4. Capturar línea base, degradación o reinicio del contenedor, recuperación
+   del endpoint y estado de las VMs vecinas.
+5. Restaurar el snapshot limpio o retirar el contenedor después de la prueba.
 
-**Criterio de salida:** el participante puede observar degradación causada
-por la falta de límite, mientras el cgroup limita el impacto y el servicio
-se recupera al terminar. La prueba sintética actual permanece documentada
-como control defensivo, no como vulnerabilidad funcional.
+**Criterio de salida:** la degradación y la recuperación quedan registradas
+sin afectar BankSec, Zabbix ni otros servicios. La QA sintética permanece
+documentada como control defensivo separado.
 
 ## Fase 4: cerrar BL-16 como integración de hardware
 
@@ -183,9 +182,9 @@ de estado persistente (VM, contenedor y volumen de base de datos).
 
 ## Decisiones acordadas
 
-1. **BL-12:** su ubicación definitiva será BSR-UTILIDADES02. El servicio
-   funcional en contenedor, sus límites de cgroup y el lote de imagen offline
-   todavía están pendientes.
+1. **BL-12:** su ubicación definitiva es BSR-UTILIDADES02. El servicio,
+   contenedor limitado y lote offline están definidos; falta probar el
+   despliegue desde clon limpio y guardar evidencia de degradación y recuperación.
 2. **BL-16:** Camera01 tendrá un segundo adaptador opcional en puente/macvtap
    hacia el AP dedicado, con la cámara en el mismo AP. La plantilla HTTPS ya
    protege `/camara/` y reenvía HLS a MediaMTX; falta configurar la interfaz
@@ -201,8 +200,6 @@ de estado persistente (VM, contenedor y volumen de base de datos).
 ## Orden recomendado de trabajo
 
 Empezar por las **Fases 1 y 2**: ordenar los cambios actuales, comprobar el
-TAR LFS y cerrar los bloqueos offline. Después implementar BL-12 en
-contenedor y probar la topología física de BL-16. El Makefile y los agregadores por máquina ya están preparados; ejecutar la
-prueba limpia después de completar los artefactos pendientes. No iniciar la prueba integral
-de la Fase 5 hasta que los artefactos requeridos estén completos; cerrar con
-Fases 5 y 6.
+TAR LFS y cerrar los bloqueos offline. BL-12 ya está integrado; queda su
+verificación funcional en clon limpio. Después probar la topología física de
+BL-16 y ejecutar la prueba integral desde otro clon.

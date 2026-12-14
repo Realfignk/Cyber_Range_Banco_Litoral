@@ -22,9 +22,10 @@ encendido y conectado a una red que pueda alcanzar BSR-CAMERA01.
 - BL-15 usa `configuracion/maquinas/cliente.bin` como cliente oficial en
   BSR-UTILIDADES01 y el servidor Python administrado por systemd en
   BSR-UTILIDADES02. El playbook toma las dos direcciones del inventario.
-- BL-12 tiene una comprobación defensiva sintética, no una vulnerabilidad
-  funcional acreditada. La propuesta segura para cerrar esa diferencia está
-  al final de esta guía.
+- BL-12 ya tiene un servicio intencionalmente sin límite de concurrencia,
+  empaquetado en un contenedor con límites de recursos y systemd en
+  BSR-UTILIDADES02. Falta desplegarlo desde un clon limpio y reunir evidencia
+  funcional de degradación acotada y recuperación.
 - BL-16 no se considera validado en KVM todavía. La ruta protegida HLS ya está
   en la plantilla HTTPS; faltan la red del AP, el flujo de la cámara y la
   prueba de extremo a extremo.
@@ -93,7 +94,8 @@ etapas que se ejecutarán:
 | Windows/AD | ISO Server 2025, ISO VirtIO, caja o disco local, certificado/CA WinRM y contraseñas en Vault | [Windows Server 2025](windows2025-kvm.md) |
 | Zabbix | paquetes Linux offline, MSI Agent 2, manifiestos y credenciales locales | [Zabbix](zabbix-kvm.md) |
 | OSINT | cuatro materiales ficticios ya versionados en `artefactos/osint/`; manifiesto `SHA256SUMS` | [checklist de documentación](checklist-documentacion-proyecto.md) |
-| BL-13/QA de BL-12 | `simulador`, `simulador.c`, `registro-senuelo.log` y `SHA256SUMS` ya versionados en `artefactos/registro-local/` | [Zabbix](zabbix-kvm.md) |
+| BL-12 | base `python:3.13-slim` en `artefactos/bl12-base/` mediante Git LFS; el objetivo `make lote-bl12` genera la imagen de servicio local | Este documento, sección BL-12 |
+| BL-13/QA sintética | `simulador`, `simulador.c`, `registro-senuelo.log` y `SHA256SUMS` en `artefactos/registro-local/` | [Zabbix](zabbix-kvm.md) |
 | BL-04A/B y BL-08 | `imagenes.tar`, `imagenes.json`, `SHA256SUMS` en `artefactos/utilidades01-base/` | Lote LFS del repositorio; validar antes de usar |
 | BL-15 | cliente oficial versionado en `configuracion/maquinas/cliente.bin` (ELF x86-64 estático); no requiere paquetes de ejecución aparte | Esta guía, etapa de Utilidades |
 | BL-16 | binario MediaMTX, su hash y `artefactos/camara/camara.yml` local con IP, usuario, contraseña y ruta RTSP | Etapa final de cámara |
@@ -363,37 +365,27 @@ comprobar `/camara/`, la lista HLS y un segmento con sesión de empleado
 (permitido) y cliente/anónimo (denegados). No se debe marcar como resuelto
 solo porque MediaMTX esté activo.
 
-## BL-12: definición funcional acordada
+## BL-12: contenedor funcional y evidencia pendiente
 
-La prueba actual crea un servidor HTTP sintético en loopback con semáforo:
-acepta una operación, rechaza otra con `503 Retry-After`, mantiene `/health`
-disponible y vuelve a aceptar trabajo al liberar el cupo. Eso demuestra
-un límite defensivo y una alerta de Zabbix, no CWE-770.
+`make up utilidades02` usa `make lote-bl12` para cargar la imagen base
+verificada `python:3.13-slim`, construir `banco-litoral/bl12:1` sin red en el
+anfitrión y guardar el TAR que Ansible transfiere a BSR-UTILIDADES02. El
+agregador de esa VM aplica `configuracion/bl12.yml`, que instala Compose y la
+unidad `banco-litoral-bl12.service`. El contenedor publica TCP 8088 solamente
+en `192.168.153.11`, usa una red Docker interna y tiene límites de 128 MiB,
+0.5 CPU y 16 procesos.
 
-Para cerrar el caso funcional sin arriesgar BankSec, la decisión acordada es
-un servicio dedicado en un contenedor dedicado en
-BSR-UTILIDADES02, unido solo a la red de Utilidades y con límites de cgroup
-estrictos. No se desplegará hasta que el servicio y su imagen offline estén
-versionados. El servicio debe carecer intencionalmente de un límite de
-asignación por petición; una prueba de carga pequeña y acotada debe mostrar
-que el recurso del contenedor llega a su límite y el endpoint se degrada o
-reinicia. No hace falta dejarlo sin respuesta de forma permanente.
+El servicio ofrece `/salud` y `/work`. El segundo reserva memoria por solicitud
+y crea un hilo por conexión sin límite de concurrencia en la aplicación. Los
+límites del contenedor protegen la VM y el resto del rango; no eliminan la
+debilidad que evalúa BL-12.
 
-Condiciones de seguridad y evidencia:
-
-1. Snapshot limpio y contenedor con límite explícito de memoria, CPU,
-   procesos y duración; exposición solo en la red privada de Utilidades.
-2. Una sola prueba controlada, con número fijo de solicitudes y ventana
-   corta; monitorizar la VM desde fuera del contenedor.
-3. Guardar línea base, respuesta/latencia durante el ensayo, evento de
-   cgroup o reinicio del contenedor, estado de Zabbix si aplica y
-   recuperación comprobada al terminar.
-4. Verificar que BankSec, MariaDB, Zabbix y los demás servicios no cambian.
-5. Restaurar el snapshot o retirar el contenedor al acabar.
-
-Hasta que exista ese artefacto y se capture esa evidencia, BL-12 queda
-**pendiente funcional**. La prueba sintética existente puede conservarse
-como prueba de recuperación/controles, con esa descripción precisa.
+La implementación está en el repositorio, pero el caso solo se acredita al
+registrar la prueba controlada en el clon: estado inicial, degradación o
+reinicio del contenedor dentro de sus límites, recuperación del endpoint y
+estado de los otros servicios. No se deben usar datos reales ni una carga
+abierta o sin límite. La QA sintética en Security01 sigue siendo una prueba
+defensiva aparte y no sustituye la evidencia funcional de este servicio.
 
 ## Verificación y recuperación
 

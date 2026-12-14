@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}Detalle de auditoría | Banco Litoral{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <a href="{{ url_for('audit.audit_log') }}"
+       class="text-decoration-none">
+        ← Volver al registro
+    </a>
+
+    <h2 class="mt-3">Detalle del evento #{{ event.id }}</h2>
+    <p class="text-secondary">
+        Información completa del evento registrado.
+    </p>
+</div>
+
+<div class="card p-4 mb-4">
+    <h5 class="mb-3">Información general</h5>
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <strong>ID del evento</strong>
+            <p>{{ event.id }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Fecha y hora</strong>
+            <p>{{ (event.fecha_evento | localtime).strftime('%d/%m/%Y %H:%M:%S.%f') }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Usuario</strong>
+            <p>{{ event.usuario }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>ID del usuario</strong>
+            <p>{{ event.usuario_id if event.usuario_id is not none else '—' }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Acción</strong>
+            <p>{{ event.accion }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Resultado</strong>
+            <p>
+                {% if event.resultado == 'exito' %}
+                <span class="badge text-bg-success">Éxito</span>
+                {% elif event.resultado == 'fallo' %}
+                <span class="badge text-bg-danger">Fallo</span>
+                {% else %}
+                <span class="badge text-bg-warning">Bloqueado</span>
+                {% endif %}
+            </p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Entidad</strong>
+            <p>{{ event.entidad or '—' }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>ID de entidad</strong>
+            <p>{{ event.entidad_id or '—' }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Dirección IP registrada</strong>
+            <p>{{ event.direccion_ip or '—' }}</p>
+        </div>
+
+        <div class="col-md-6">
+            <strong>Agente de usuario</strong>
+            <p class="text-break">{{ event.agente_usuario or '—' }}</p>
+        </div>
+    </div>
+</div>
+
+<div class="card p-4">
+    <h5 class="mb-3">Detalles del evento</h5>
+
+    {% if event.detalles %}
+    <pre class="bg-light border rounded p-3 mb-0 event-details-pre">{{ event.detalles | tojson(indent=2) }}</pre>
+    {% else %}
+    <p class="text-secondary mb-0">
+        Este evento no contiene información adicional.
+    </p>
+    {% endif %}
+</div>
+
+<div class="alert alert-info mt-4">
+    Este registro se presenta exclusivamente para consulta.
+    No se permiten modificaciones ni eliminaciones desde los perfiles
+    autorizados.
+</div>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+<!-- Tm8gYWNjZWRhcyBhIC9lbXBsZWFkby9jbGllbnRlcy9yZXN1bWVuPyBwb3IgZmF2b3Iu -->
+
+{% block title %}Operaciones | Banco Litoral{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2>Panel del empleado</h2>
+    <p class="text-secondary">
+        Herramientas para el personal operativo del banco.
+    </p>
+</div>
+
+<div class="row g-4">
+
+
+    <div class="col-md-4">
+        <div class="card p-4 h-100">
+            <h5>Clientes</h5>
+            <p class="text-secondary">
+                Consulta de información personal, estados y cuentas bancarias.
+            </p>
+            <a href="{{ url_for('clients.list_clients') }}"
+               class="btn btn-bank btn-sm">
+                Consultar clientes
+            </a>
+        </div>
+    </div>
+
+
+
+
+
+
+
+
+
+
+    <div class="col-md-4">
+        <div class="card p-4 h-100">
+            <h5>Cuentas</h5>
+            <p class="text-secondary">
+                Consulta de cuentas y apertura de nuevos productos bancarios.
+            </p>
+            <a href="{{ url_for('accounts.employee_accounts') }}"
+               class="btn btn-bank btn-sm">
+                Administrar cuentas
+            </a>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card p-4 h-100">
+            <h5>Movimientos</h5>
+            <p class="text-secondary">
+                Registro de depósitos, retiros y consulta de operaciones.
+            </p>
+            <a href="{{ url_for('movements.employee_movements') }}"
+               class="btn btn-bank btn-sm">
+                Administrar movimientos
+            </a>
+        </div>
+    </div>
+</div>
+
+
+
+
+{% endblock %}

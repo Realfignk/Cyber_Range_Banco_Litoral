@@ -44,6 +44,11 @@ artefactos/registro-local/*
 !artefactos/registro-local/registro-senuelo.log
 !artefactos/registro-local/simulador
 !artefactos/registro-local/simulador.c
+!artefactos/utilidades01-base/
+artefactos/utilidades01-base/*
+!artefactos/utilidades01-base/SHA256SUMS
+!artefactos/utilidades01-base/imagenes.json
+!artefactos/utilidades01-base/imagenes.tar
 !artefactos/mediamtx/
 artefactos/mediamtx/*
 !artefactos/mediamtx/SHA256SUMS

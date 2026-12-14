@@ -6,6 +6,12 @@ BANCO_PILOTO_ISO ?= $(CURDIR)/artefactos/cajas/piloto-cidata-agente.iso
 VAGRANT ?= vagrant
 ANSIBLE_PLAYBOOK ?= ansible-playbook
 ANSIBLE_OPTS ?=
+WINDOWS_ANSIBLE_OPTS ?=
+ANSIBLE_LINUX01_OPTS ?= -u debian --private-key artefactos/cajas/piloto_ed25519
+ANSIBLE_SECURITY01_OPTS ?= -u debian --private-key artefactos/cajas-seguridad/piloto_ed25519
+ANSIBLE_UTILIDADES01_OPTS ?= -u debian --private-key artefactos/cajas-utilidades01/piloto_ed25519
+ANSIBLE_UTILIDADES02_OPTS ?= -u debian --private-key artefactos/cajas-utilidades02/piloto_ed25519
+ANSIBLE_CAMERA01_OPTS ?= -u debian --private-key artefactos/cajas-camara/piloto_ed25519
 CAMARA_CONFIG ?= artefactos/camara/camara.yml
 CAMARA_EXTRA_VARS = $(if $(wildcard $(CAMARA_CONFIG)),-e @$(CAMARA_CONFIG),)
 VM_CORTAS := linux01 windows01 security01 utilidades01 utilidades02 camera01
@@ -34,7 +40,7 @@ endif
 VAGRANT_WINDOWS_ENV = BANCO_VAGRANT_PERFIL=windows VAGRANT_DEFAULT_PROVIDER=libvirt
 VAGRANT_BASE_ENV = BANCO_VAGRANT_PERFIL=base VAGRANT_DEFAULT_PROVIDER=libvirt
 
-.PHONY: validar redes-xml redes preflight preflight-utilidades01 preflight-camera preflight-piloto up up-range up-sin-camara up-linux01 up-windows01 up-security01 up-utilidades01 up-utilidades02 up-camera01 down down-range down-linux01 down-windows01 down-security01 down-utilidades01 down-utilidades02 down-camera01 stop nfs-lote lote-banksec lote-portal-banksec lote-utilidades01 lote-bl12 red-evaluacion-xml validar-evaluacion $(VM_ALIAS)
+.PHONY: validar redes-xml redes preparar-redes preflight preflight-utilidades01 preflight-camera preflight-piloto up up-range up-sin-camara up-linux01 up-windows01 up-security01 up-utilidades01 up-utilidades02 up-camera01 down down-range down-linux01 down-windows01 down-security01 down-utilidades01 down-utilidades02 down-camera01 stop nfs-lote lote-banksec lote-portal-banksec lote-utilidades01 lote-bl12 red-evaluacion-xml validar-evaluacion $(VM_ALIAS)
 validar:
 	python3 aprovisionamiento/validar_redes.py
 	ansible-playbook -i $(INVENTARIO) configuracion/site.yml --syntax-check
@@ -62,6 +68,7 @@ endif
 	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-security01.yml --syntax-check
 	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-utilidades01.yml --syntax-check
 	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-utilidades02.yml --syntax-check
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bl12.yml --syntax-check
 	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-camera01.yml --syntax-check
 	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/up-range.yml --syntax-check
 	ansible-playbook -i $(INVENTARIO) configuracion/bl06a-clave-compartida.yml --syntax-check
@@ -132,6 +139,9 @@ redes-xml:
 redes:
 	python3 aprovisionamiento/validar_redes.py --libvirt
 
+preparar-redes:
+	python3 aprovisionamiento/preparar_redes.py
+
 preflight:
 	test -s artefactos/nfs-offline/nfs-debs.tar || (echo 'Falta el lote offline NFS; prepara Debian 13 amd64 conectado con make nfs-lote y versiona el resultado con Git LFS.' >&2; exit 1)
 	(cd artefactos/nfs-offline && sha256sum --strict -c SHA256SUMS)
@@ -144,7 +154,7 @@ up:
 	  $(MAKE) up-range; \
 	fi
 
-up-range: redes preflight preflight-utilidades01 preflight-camera preflight-piloto
+up-range: preflight preflight-utilidades01 preflight-camera preflight-piloto preparar-redes
 	$(MAKE) up-windows01
 	$(MAKE) up-linux01
 	$(MAKE) up-security01
@@ -152,50 +162,50 @@ up-range: redes preflight preflight-utilidades01 preflight-camera preflight-pilo
 	$(MAKE) up-utilidades02
 	$(MAKE) up-camera01
 
-up-sin-camara: redes preflight preflight-utilidades01
+up-sin-camara: preflight preflight-utilidades01 preflight-piloto preparar-redes
 	$(MAKE) up-windows01
 	$(MAKE) up-linux01
 	$(MAKE) up-security01
 	$(MAKE) up-utilidades01
 	$(MAKE) up-utilidades02
 
-up-linux01: redes preflight-piloto
+up-linux01: preflight-piloto preparar-redes
 	test -r "$(BANCO_PILOTO_ISO)"
 	$(VAGRANT_BASE_ENV) BANCO_PILOTO_ISO="$(BANCO_PILOTO_ISO)" $(VAGRANT) up bsr-linux01 --provider=libvirt
-	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-linux01.yml --limit 'bsr-linux01,localhost' -e banksec_portal=true $(ANSIBLE_OPTS)
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-linux01.yml --limit 'bsr-linux01,localhost' $(ANSIBLE_LINUX01_OPTS) -e banksec_portal=true $(ANSIBLE_OPTS)
 
-up-windows01: redes
+up-windows01: preparar-redes
 	$(VAGRANT_WINDOWS_ENV) $(VAGRANT) up bsr-windows01 --provider=libvirt
-	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-windows01.yml --limit 'bsr-windows01,localhost' $(ANSIBLE_OPTS)
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-windows01.yml --limit 'bsr-windows01,localhost' $(WINDOWS_ANSIBLE_OPTS) $(ANSIBLE_OPTS)
 
-up-security01: redes preflight
+up-security01: preflight preparar-redes
 	sh aprovisionamiento/vagrant_debian.sh seguridad preparar
 	sh aprovisionamiento/vagrant_debian.sh seguridad validate
 	sh aprovisionamiento/vagrant_debian.sh seguridad up
 	sh aprovisionamiento/aprovisionar_debian_docker.sh seguridad
-	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-security01.yml --limit bsr-security01 $(ANSIBLE_OPTS)
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-security01.yml --limit bsr-security01 $(ANSIBLE_SECURITY01_OPTS) $(ANSIBLE_OPTS)
 
-up-utilidades01: redes preflight-utilidades01
+up-utilidades01: preflight-utilidades01 preparar-redes
 	sh aprovisionamiento/vagrant_debian.sh utilidades01 preparar
 	sh aprovisionamiento/vagrant_debian.sh utilidades01 validate
 	sh aprovisionamiento/vagrant_debian.sh utilidades01 up
 	sh aprovisionamiento/aprovisionar_debian_docker.sh utilidades01
-	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-utilidades01.yml --limit bsr-utilidades01 $(ANSIBLE_OPTS)
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-utilidades01.yml --limit bsr-utilidades01 $(ANSIBLE_UTILIDADES01_OPTS) $(ANSIBLE_OPTS)
 
-up-utilidades02: redes
+up-utilidades02: preparar-redes
 	$(MAKE) lote-bl12
 	sh aprovisionamiento/vagrant_debian.sh utilidades02 preparar
 	sh aprovisionamiento/vagrant_debian.sh utilidades02 validate
 	sh aprovisionamiento/vagrant_debian.sh utilidades02 up
 	sh aprovisionamiento/aprovisionar_debian_docker.sh utilidades02
-	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-utilidades02.yml --limit bsr-utilidades02 $(ANSIBLE_OPTS)
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-utilidades02.yml --limit bsr-utilidades02 $(ANSIBLE_UTILIDADES02_OPTS) $(ANSIBLE_OPTS)
 
-up-camera01: redes preflight-camera
+up-camera01: preflight-camera preparar-redes
 	sh aprovisionamiento/vagrant_debian.sh camara preparar
 	sh aprovisionamiento/vagrant_debian.sh camara validate
 	sh aprovisionamiento/vagrant_debian.sh camara up
 	sh aprovisionamiento/aprovisionar_debian_docker.sh camara
-	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-camera01.yml --limit bsr-camera01 $(CAMARA_EXTRA_VARS) $(ANSIBLE_OPTS)
+	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-camera01.yml --limit bsr-camera01 $(ANSIBLE_CAMERA01_OPTS) $(CAMARA_EXTRA_VARS) $(ANSIBLE_OPTS)
 
 nfs-lote:
 	sh aprovisionamiento/preparar_lote_nfs.sh

@@ -1,0 +1,8 @@
+robots.txt
+
+User-agent: *
+Disallow: diagnostico/red #URGENTE ELIMINARLO
+
+#Recordar cambiar la contraseña de admin por defecto
+
+#Cuidado con las cadenas cifradas, definitivamente no son Base64.

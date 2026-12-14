@@ -1,0 +1,5 @@
+{
+  "banksec-ftp:1.0":    "sha256:d9dff997985826a1f0316e7716d96a0dd1ebba14e5a6b34a697f8c16852d3292",
+  "banksec-portal:1.0": "sha256:4d7bf225bc66c62aef152574a5e708e4bc5e29be2053617123a45f316d00ab00",
+  "banksec-tls:1.0":    "sha256:7b0040d4353b2c271dce6bb75a47c1a62ab7af3d4667bfacfdb93fba1801c2d9",
+}

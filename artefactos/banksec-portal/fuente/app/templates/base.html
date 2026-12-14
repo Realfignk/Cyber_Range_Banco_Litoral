@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>{% block title %}Banco Litoral{% endblock %}</title>
+
+    <link
+        href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}"
+        rel="stylesheet"
+    >
+
+    <link
+        href="{{ url_for('static', filename='css/banksec.css') }}"
+        rel="stylesheet"
+    >
+
+    <link rel="icon" type="image/svg+xml"
+        href="{{ url_for('static', filename='favicon.svg') }}">
+
+    {% block extra_head %}{% endblock %}
+</head>
+
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark">
+    <div class="container">
+        <a class="navbar-brand" href="{{ url_for('index') }}">
+            Banco Litoral
+        </a>
+
+        {% if session.get('user_id') %}
+        <div class="d-flex align-items-center gap-3">
+            <span class="text-white">
+                {{ session.get('username') }}
+            </span>
+
+            <form method="POST" action="{{ url_for('auth.logout') }}">
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token() }}"
+                >
+                <button type="submit" class="btn btn-outline-light btn-sm">
+                    Cerrar sesión
+                </button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+</nav>
+
+<main class="container main-container">
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert
+                    {% if category == 'error' %}alert-danger
+                    {% elif category == 'success' %}alert-success
+                    {% else %}alert-info{% endif %}
+                    alert-dismissible fade show"
+                    role="alert">
+
+                    {{ message }}
+
+                    <button
+                        type="button"
+                        class="btn-close"
+                        data-bs-dismiss="alert"
+                        aria-label="Cerrar">
+                    </button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+
+</main>
+
+<footer class="container text-center py-4">
+    Banco Litoral · Cyber Range académico
+    <br>
+    Entorno de laboratorio. No se procesan datos bancarios reales.
+</footer>
+
+<script src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/banksec.js') }}" defer></script>
+
+{% block extra_scripts %}{% endblock %}
+
+</body>
+</html>
