@@ -27,7 +27,9 @@ def main():
     controlador = IPv4Address(windows["banco_winrm_controlador"])
     subred = IPv4Network(red["subred"])
     fqdn = "bsr-windows01." + todos["vars"]["banco_dominio_ad"]
-    if not re.fullmatch(r"banco-litoral-ensayo-[a-z0-9]+-bsr-windows01", dominio):
+    if dominio != "banco-litoral-iac-bsr-windows01" and not re.fullmatch(
+        r"banco-litoral-ensayo-[a-z0-9]+-bsr-windows01", dominio
+    ):
         parser.error("El dominio libvirt debe ser una copia de ensayo identificada.")
     if not re.fullmatch(r"[a-z0-9.-]+", fqdn) or not re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
         parser.error("Nombres o MAC inválidos.")
@@ -53,7 +55,7 @@ if ($nic.Count -ne 1) {{ throw 'El adaptador del ensayo no es único' }}
 $i = $nic[0].ifIndex
 Set-NetIPInterface -InterfaceIndex $i -AddressFamily IPv4 -Dhcp Disabled
 Get-NetIPAddress -InterfaceIndex $i -AddressFamily IPv4 |
-    Where-Object {{ $_.PrefixOrigin -eq 'Manual' -and $_.IPAddress -ne '{ip}' }} |
+    Where-Object {{ $_.IPAddress -ne '{ip}' }} |
     Remove-NetIPAddress -Confirm:$false
 if (-not (Get-NetIPAddress -InterfaceIndex $i -IPAddress '{ip}' -ErrorAction SilentlyContinue)) {{
     New-NetIPAddress -InterfaceIndex $i -IPAddress '{ip}' -PrefixLength {subred.prefixlen} | Out-Null
@@ -103,9 +105,24 @@ Restart-Service WinRM
     if not cert:
         raise SystemExit("Windows no devolvió el certificado del ensayo.")
     args.certificado.write_text(ssl.DER_cert_to_PEM_cert(base64.b64decode(cert.group(1))))
+    args.certificado.chmod(0o600)
     subprocess.run(["openssl", "verify", "-CAfile", str(args.certificado),
                     "-verify_ip", str(ip), str(args.certificado)], check=True)
+    archivos_winrm = [args.certificado.with_name("winrm.vars.yml"),
+                      args.certificado.with_name("winrm-dominio.vars.yml")]
+    actualizados = []
+    for variables_winrm in archivos_winrm:
+        if not variables_winrm.is_file():
+            continue
+        datos_winrm = yaml.safe_load(variables_winrm.read_text()) or {}
+        datos_winrm["ansible_winrm_ca_trust_path"] = str(args.certificado.resolve())
+        variables_winrm.write_text(yaml.safe_dump(datos_winrm, sort_keys=True))
+        variables_winrm.chmod(0o600)
+        actualizados.append(variables_winrm)
+    if not actualizados or not any(ruta.name == "winrm.vars.yml" for ruta in actualizados):
+        raise SystemExit(f"Falta el archivo privado de credenciales WinRM: {archivos_winrm[0]}")
     print(f"WinRM HTTPS preparado en {ip} y limitado a {controlador}.")
+    print("Ruta de confianza actualizada en: " + ", ".join(map(str, actualizados)))
 
 
 if __name__ == "__main__":

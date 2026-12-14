@@ -6,6 +6,7 @@
   vars:
     bl12_lote: "{{ playbook_dir }}/../artefactos/bl12"
     bl12_destino: /opt/banco-litoral/bl12
+    bl12_imagen_ids: "{{ lookup('ansible.builtin.file', bl12_lote + '/imagen.id').splitlines() }}"
   pre_tasks:
     - name: Confirmar Debian 13 en el segmento de Utilidades
       ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
@@ -77,7 +78,7 @@
           - "{{ bl12_destino }}/imagen.tar"
       when: >-
         bl12_imagen_actual.rc != 0 or
-        bl12_imagen_actual.stdout | trim != lookup('ansible.builtin.file', bl12_lote + '/imagen.id') | trim
+        (bl12_imagen_actual.stdout | trim) not in bl12_imagen_ids
       notify: Reiniciar BL-12
 
     - name: Instalar la configuración Compose del servicio
@@ -110,7 +111,7 @@
 
     - name: Comprobar salud local del servicio
       ansible.builtin.uri:
-        url: http://127.0.0.1:8088/salud
+        url: "http://{{ ansible_host }}:8088/salud"
         status_code: 200
         return_content: true
         use_proxy: false

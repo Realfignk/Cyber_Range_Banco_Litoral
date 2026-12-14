@@ -19,7 +19,7 @@
     salud_db_https_banksec: "{{ 404 if banksec_portal | bool else 200 }}"
     imagenes_banksec: "{{ lookup('ansible.builtin.file', lote_banksec + '/imagenes.json') | from_json }}"
     cuentas_prueba_portal:
-      - {usuario: 'admin.demo01', rol: 'administrador', correo: 'admin.demo01@example.invalid', nombres: 'Admin', apellidos: 'Demostracion'}
+      - {usuario: 'admin', rol: 'administrador', correo: 'admin@example.invalid', nombres: 'Admin', apellidos: 'Demostracion'}
       - {usuario: 'empleado.demo01', rol: 'empleado', correo: 'empleado.demo01@example.invalid', nombres: 'Empleado', apellidos: 'Demostracion'}
       - {usuario: 'empleado.demo02', rol: 'empleado', correo: 'empleado.demo02@example.invalid', nombres: 'Empleado', apellidos: 'Muestra'}
       - {usuario: 'auditor.demo01', rol: 'auditor', correo: 'auditor.demo01@example.invalid', nombres: 'Auditor', apellidos: 'Demostracion'}

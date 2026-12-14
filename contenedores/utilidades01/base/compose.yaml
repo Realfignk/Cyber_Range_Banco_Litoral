@@ -1,34 +1,33 @@
-x-nginx: &nginx
-  pull_policy: never
+x-laboratorio: &laboratorio
   restart: unless-stopped
   network_mode: host
-  read_only: true
-  tmpfs:
-    - /tmp:rw,noexec,nosuid,nodev,size=16m,uid=101,gid=101,mode=0700
-  cap_drop:
-    - ALL
-  security_opt:
-    - no-new-privileges:true
-  pids_limit: 32
-  mem_limit: 96m
+  pids_limit: 128
+  mem_limit: 256m
 
 services:
   transferencia:
-    <<: *nginx
+    <<: *laboratorio
     image: banksec-ftp:1.0
-    volumes:
-      - ./transferencia-escucha.conf:/etc/nginx/escucha.conf:ro
-      - ./tls/server.crt:/run/banco-tls/server.crt:ro
-      - ./tls/server.key:/run/banco-tls/server.key:ro
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        mkdir -p /usr/share/empty /var/ftp &&
+        sed -i '/background=/d;/seccomp_sandbox=/d' /etc/vsftpd.conf &&
+        /usr/local/sbin/vsftpd /etc/vsftpd.conf &&
+        sleep infinity
+
   portal:
-    <<: *nginx
+    <<: *laboratorio
     image: banksec-portal:1.0
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m
+
   pasarela:
-    <<: *nginx
+    <<: *laboratorio
     image: banksec-tls:1.0
     depends_on:
       - portal
     volumes:
-      - ./pasarela-escucha.conf:/etc/nginx/escucha.conf:ro
-      - ./tls/server.crt:/run/banco-tls/server.crt:ro
-      - ./tls/server.key:/run/banco-tls/server.key:ro
+      - ./tls/server.crt:/srv/server.crt:ro
+      - ./tls/server.key:/srv/server.key:ro

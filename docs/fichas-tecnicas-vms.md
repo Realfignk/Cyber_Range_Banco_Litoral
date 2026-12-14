@@ -22,7 +22,7 @@ confirmarlos en la VM con `ss -lntup`, PowerShell o el estado de Compose.
 | BSR-WINDOWS01 | Windows Server 2025 Standard Evaluation | 2 vCPU / 2 GiB | 64 GiB | `192.168.152.20/24`, Operación | AD DS/DNS: 53, 88, 389, 445; WinRM HTTPS 5986; Zabbix Agent 10050. Confirmar los servicios después de promover AD. |
 | BSR-SECURITY01 | Debian 13 | 2 vCPU / 1.5 GiB | 12 GiB | `192.168.152.30/24`, Operación | Apache/OSINT HTTP 80; Zabbix; servidor NFS para BL-06B (RPC/2049 según servicio activo). |
 | BSR-CAMERA01 | Debian 13 | 1 vCPU / 1 GiB | 12 GiB | `192.168.152.40/24`, Operación | MediaMTX/HLS 8888. El segundo adaptador hacia el AP dedicado está pendiente. |
-| BSR-UTILIDADES01 | Debian 13 | 2 vCPU / 2 GiB | 12 GiB | `192.168.153.10/24`, Utilidades | Contenedores BL-04A/B y BL-08; cliente BL-15. FTP 21/pasivo 6200; HTTPS 8443/9443; portal de origen 8080 solo en loopback. |
+| BSR-UTILIDADES01 | Debian 13 | 2 vCPU / 2 GiB | 12 GiB | `192.168.153.10/24`, Utilidades | Contenedores BL-04A/B y BL-08; cliente BL-15. vsftpd TCP 21, API HTTP TCP 8080, OpenSSL TLS TCP 4433. |
 | BSR-UTILIDADES02 | Debian 13 | 1 vCPU / 1 GiB | 12 GiB | `192.168.153.11/24`, Utilidades | Servidor BL-15 TCP 15015; alberga los artefactos asignados a BL-09/10/12/13. |
 
 Los seis nodos suman 9 GiB de RAM y unos 124 GiB de capacidad virtual (cinco

@@ -11,7 +11,8 @@ class ArranqueQemu < Vagrant.plugin("2", :communicator)
   def ready?
     driver = @machine.provider.driver
     dominio = driver.get_domain
-    dominio && driver.get_ipaddress(dominio) == @machine.config.ssh.host
+    # El primer arranque puede tener una IPv4 APIPA; Make la normaliza por QEMU Guest Agent.
+    dominio && !driver.get_ipaddress(dominio).nil?
   end
 
   def wait_for_ready(timeout)

@@ -5,9 +5,9 @@ from ipaddress import IPv4Address, IPv4Network
 
 PUERTO = 15015
 TIEMPO_ESPERA = 5
-MAX_LINEA = 128
-SOLICITUD = b"CONSULTAR BL-DEMO-015\n"
-RESPUESTA = b"referencia_cliente=BL-DEMO-015;clasificacion=SENSIBLE_EJERCICIO\n"
+MAX_LINEA = 256
+SOLICITUD = b"CONSULTAR CUENTA MENDOZA\n"
+RESPUESTA = b"referencia_cliente=cuenta-mendoza;titular=CARLOS_MENDOZA;cuenta=012180001948273654;saldo=48500.00MXN;nip_temp=8492;clasificacion=ALTAMENTE_SENSIBLEcifrado_requerido=Si\n"
 
 REDES_PRIVADAS = tuple(
     IPv4Network(red) for red in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")

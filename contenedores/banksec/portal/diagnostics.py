@@ -15,6 +15,7 @@ _FORM = """
   <body>
     <h1>{{ titulo }}</h1>
     <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="text" name="{{ campo }}" placeholder="{{ placeholder }}">
       <button type="submit">Ejecutar</button>
     </form>

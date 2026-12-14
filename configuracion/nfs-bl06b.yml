@@ -46,17 +46,15 @@
         owner: root
         mode: '0644'
 
-    - name: Instalar los paquetes locales sin consultar repositorios
+    - name: Desempaquetar e instalar los paquetes locales sin consultar repositorios
       ansible.builtin.shell:
         cmd: >-
-          apt-get --yes --no-download --no-install-recommends
-          -o Dir::Etc::sourcelist=/dev/null
-          -o Dir::Etc::sourceparts=- install {{ nfs_debs_dir }}/*.deb
+          dpkg --install {{ nfs_debs_dir }}/*.deb
       environment:
         DEBIAN_FRONTEND: noninteractive
         LC_ALL: C
-      register: nfs_apt
-      changed_when: "'0 upgraded, 0 newly installed, 0 to remove' not in nfs_apt.stdout"
+      register: nfs_dpkg
+      changed_when: "'Setting up ' in nfs_dpkg.stdout"
 
     - name: Configurar el recurso intencional de BL-06B
       ansible.builtin.file:

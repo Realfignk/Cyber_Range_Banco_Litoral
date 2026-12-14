@@ -31,6 +31,10 @@ artefactos/*
 artefactos/nfs-offline/*
 !artefactos/nfs-offline/SHA256SUMS
 !artefactos/nfs-offline/nfs-debs.tar
+!artefactos/cron-offline/
+artefactos/cron-offline/*
+!artefactos/cron-offline/SHA256SUMS
+!artefactos/cron-offline/cron-debs.tar
 !artefactos/osint/
 artefactos/osint/*
 !artefactos/osint/SHA256SUMS
@@ -44,6 +48,7 @@ artefactos/registro-local/*
 !artefactos/registro-local/registro-senuelo.log
 !artefactos/registro-local/simulador
 !artefactos/registro-local/simulador.c
+!artefactos/registro-local/ssh.install
 !artefactos/utilidades01-base/
 artefactos/utilidades01-base/*
 !artefactos/utilidades01-base/SHA256SUMS

@@ -56,7 +56,7 @@ def load_current_user():
     if endpoint is None:
         return None
 
-    if endpoint in {"index", "health", "health_db", "static"}:
+    if endpoint in {"index", "health", "health_db", "static", "robots_txt"}:
         return None
 
     if endpoint in {"auth.login", "camera_auth"} and not session.get("user_id"):

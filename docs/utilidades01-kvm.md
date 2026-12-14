@@ -8,9 +8,9 @@ fuera de las imágenes; la CA privada permanece en el anfitrión.
 
 | Imagen | Función | Dirección en KVM |
 |---|---|---|
-| `banksec-ftp:1.0` | Caso BL-08, servicio de transferencia | Puerto y comprobación definidos por Compose y la ficha BL-08 |
-| `banksec-portal:1.0` | Caso BL-04A, aplicación | Puerto y comprobación definidos por Compose y la ficha BL-04A |
-| `banksec-tls:1.0` | Caso BL-04B, servicio TLS | Puerto y comprobación definidos por Compose y la ficha BL-04B |
+| `banksec-ftp:1.0` | Caso BL-08, vsftpd | FTP en TCP 21 |
+| `banksec-portal:1.0` | Caso BL-04A, API Java | HTTP en TCP 8080, ruta `/api/version` |
+| `banksec-tls:1.0` | Caso BL-04B, OpenSSL | TLS en TCP 4433 |
 
 Las etiquetas conservan nombres históricos. No infieras el servicio o la
 versión vulnerable a partir de la etiqueta: usa el manifiesto, la salida de
@@ -41,7 +41,8 @@ cambiaron y aplica Compose con las descargas desactivadas.
 
 El playbook valida hashes e IDs antes y después de transferir el lote,
 carga solo imágenes locales y aplica Compose con `pull` y `build`
-desactivados. Conserva `imagenes.tar`, `imagenes.json` y `SHA256SUMS`
+desactivados. Los tres servicios se enlazan a la interfaz privada de
+Utilidades01; FTP no está cifrado. Conserva `imagenes.tar`, `imagenes.json` y `SHA256SUMS`
 juntos para reconstruir una revisión exacta. La evidencia funcional de cada
 servicio debe incluir el digest de imagen activo, la versión comprobada
 dentro del servicio y su resultado observable; que Compose indique `Up` no
@@ -71,5 +72,10 @@ ansible-playbook -i configuracion/inventories/hosts.yml configuracion/utilidades
   --limit bsr-utilidades02 -u debian --private-key artefactos/cajas-utilidades02/piloto_ed25519
 ```
 
-El cliente recibió el registro ficticio `BL-DEMO-015` el 12 de diciembre
-de 2026. El resultado está en `artefactos/evidencias/bl15-extremo-a-extremo-kvm.log`.
+El cliente oficial `cliente.bin` envía la solicitud definida en
+`configuracion/roles/referencias/files/protocolo.py`. El servidor comparte esa
+definición y devuelve una línea de texto ficticia clasificada como sensible
+para el ejercicio. La evidencia anterior del 12 de diciembre de 2026
+corresponde a una revisión previa del protocolo; hay que repetir la consulta y
+actualizar la captura para acreditar el payload actual. Usa exclusivamente
+datos sintéticos.

@@ -63,7 +63,10 @@ El inventario de configuracion/inventories/hosts.yml asigna estas direcciones:
 | BSR-UTILIDADES02 | 192.168.153.11/24 | Utilidades |
 
 Las redes libvirt son banco-litoral-operacion y banco-litoral-utilidades. No
-tienen DHCP, DNS, NAT ni reenvío. Las VMs no deben tener rutas por defecto.
+tienen DHCP, DNS, NAT ni reenvío entre segmentos. Las VMs no deben tener rutas
+por defecto. Como excepción acotada, Docker habilita el reenvío IPv4 dentro de
+BSR-UTILIDADES02 para publicar el puerto privado de BL-12; la VM continúa sin
+gateway ni salida del laboratorio.
 Camera01 puede recibir un segundo adaptador en puente a un AP dedicado cuando
 se habilite la prueba física.
 
@@ -160,6 +163,14 @@ vagrant box list
 El script verifica hashes, crea la caja y genera la ISO cloud-init y la clave
 SSH local. No subas la caja, ISO ni clave privada a Git.
 La lista de Vagrant debe mostrar `banco-litoral/debian13 (libvirt, 0)`.
+Los objetivos de Debian usan esa misma caja registrada en el `VAGRANT_HOME`
+del anfitrión; el contenedor de herramientas comparte en solo lectura su
+directorio `boxes`, aunque conserva separado el estado de cada VM.
+Al levantar Security01, las VMs de Utilidades o Camera01, el wrapper copia su
+ISO cloud-init a `$HOME/libvirt-images/` para que QEMU pueda leerla bajo la
+política de AppArmor de libvirt. Puede cambiarse ese destino con
+`BANCO_LIBVIRT_MEDIA_HOME`; el wrapper instala el medio con permisos de lectura
+para libvirt.
 
 ### 3. Preparar Windows Server 2025
 
@@ -188,6 +199,7 @@ en el anfitrión. Antes de `make up`, comprueba los siguientes archivos:
 | Insumo local | Ubicación y preparación |
 |---|---|
 | Paquetes Docker/Compose para Debian aisladas | artefactos/docker-piloto/; se prepara desde un anfitrión Debian conectado. |
+| Demonio cron para BL-11B | `artefactos/cron-offline/cron-debs.tar`, con SHA-256; se prepara en un anfitrión Debian 13 amd64 conectado y se distribuye con Git LFS. |
 | Ruedas Python e imágenes para BankSec | artefactos/banksec/ y artefactos/banksec-portal/; sigue [BankSec base](#banksec-base-y-mariadb-sin-internet-en-el-clon) y [portal de evaluación](#portal-completo-de-evaluación-desde-la-fuente-versionada). |
 | Certificados de BankSec y Utilidades01 | artefactos/banksec-tls/ y artefactos/utilidades01-tls/; son locales al clon. |
 | Agentes Zabbix y paquetes del servidor | artefactos/zabbix-offline/; prepara el lote según [Zabbix en Security01](#zabbix-en-security01) y docs/zabbix-kvm.md. |
@@ -212,7 +224,8 @@ docker pull --platform linux/amd64 python:3.13-slim
 mkdir -p artefactos/bl12-base
 docker save --platform linux/amd64 \
   --output artefactos/bl12-base/python-3.13-slim.tar python:3.13-slim
-docker image inspect --format '{{.Id}}' python:3.13-slim \
+python3 aprovisionamiento/identificar_ids_imagen.py \
+  artefactos/bl12-base/python-3.13-slim.tar python:3.13-slim \
   > artefactos/bl12-base/IMAGE-ID
 (cd artefactos/bl12-base && sha256sum python-3.13-slim.tar IMAGE-ID > SHA256SUMS)
 git lfs install
@@ -221,6 +234,10 @@ git add .gitattributes .gitignore README.md Makefile \
   artefactos/bl12-base/IMAGE-ID artefactos/bl12-base/SHA256SUMS
 git lfs ls-files
 ```
+
+`IMAGE-ID` registra los digests de configuración y de manifiesto OCI del TAR
+cuando ambos están disponibles. Docker puede mostrar cualquiera de ellos como
+`IMAGE ID` según el almacén de imágenes del anfitrión.
 
 Confirma que `git lfs ls-files` liste el TAR, revisa el manifiesto y crea el
 commit para que el evaluador pueda descargar esta imagen base. Después,
@@ -269,12 +286,14 @@ conexión WinRM (`ansible_user`, `ansible_password` y
 `winrm.vars.yml` creado por el preparador; no los copies al Vault global.
 Protege ambos archivos y la contraseña del Vault; quedan fuera de Git.
 
-Para pasar el Vault a todos los playbooks y limitar el archivo WinRM al
-agregador de Windows:
+El objetivo `make up-windows01` prepara por QEMU Guest Agent la IP fija y el
+listener HTTPS de WinRM, actualiza la ruta del certificado recién emitido en
+los archivos privados y carga `winrm.vars.yml` automáticamente. Así, el primer
+aprovisionamiento no requiere iniciar sesión en la consola de Windows. Para
+pasar el Vault a todos los playbooks:
 
 ~~~sh
 ANSIBLE_OPTS='--vault-password-file artefactos/.vault_pass -e @artefactos/ansible.vault.yml' \
-WINDOWS_ANSIBLE_OPTS='-e @artefactos/windows/bsr-windows01/winrm.vars.yml' \
   make up
 ~~~
 
@@ -304,7 +323,10 @@ ansible_password: 'CONTRASENA_LOCAL_PRIVADA'
 
 Linux01 lee ese archivo local para unir su cuenta de máquina al dominio. En
 ejecuciones posteriores, cambia `banco_winrm_usuario_inicial` en el Vault a la
-cuenta de dominio, ya que Windows ya no está en el estado inicial.
+cuenta de dominio, ya que Windows ya no está en el estado inicial. En ese caso,
+indica `WINDOWS_ANSIBLE_OPTS='-e @artefactos/windows/bsr-windows01/winrm-dominio.vars.yml'`
+al repetir el objetivo; el preparador también actualiza la confianza TLS de ese
+archivo.
 
 El lote de Zabbix se genera en `artefactos/zabbix-offline/` según
 [`docs/zabbix-kvm.md`](docs/zabbix-kvm.md); el lote NFS y sus hashes se
@@ -312,6 +334,34 @@ descargan con Git LFS. Si hay que regenerar NFS, prepara primero
 `artefactos/zabbix-offline/security.status` desde Security01 y ejecuta
 `sudo make nfs-lote` en Debian 13 amd64 conectado. La plantilla de cámara se
 copia y completa como se describe en la sección siguiente.
+
+#### Preparar el lote offline de cron para BL-11B
+
+La caja Debian 13 mínima no incluye cron. Prepara este pequeño lote en un
+anfitrión Debian 13 amd64 con acceso al repositorio de paquetes; el playbook
+validará las sumas, instalará solo los `.deb` locales y habilitará cron antes
+de registrar la tarea:
+
+~~~sh
+tmp=$(mktemp -d)
+mkdir -p "$tmp/debs" artefactos/cron-offline
+(cd "$tmp" && apt-get download cron cron-daemon-common sensible-utils)
+mv "$tmp"/*.deb "$tmp/debs/"
+(cd "$tmp" && sha256sum debs/*.deb > DEBS-SHA256SUMS)
+tar -C "$tmp" -cf artefactos/cron-offline/cron-debs.tar debs DEBS-SHA256SUMS
+(cd artefactos/cron-offline && sha256sum cron-debs.tar > SHA256SUMS)
+rm -rf "$tmp"
+git lfs install
+git add .gitattributes .gitignore README.md Makefile \
+  configuracion/maquinas/bsr-linux01.yml artefactos/cron-offline/cron-debs.tar \
+  artefactos/cron-offline/SHA256SUMS
+git lfs ls-files
+~~~
+
+Verifica que `git lfs ls-files` muestre `cron-debs.tar` y que
+`sha256sum --strict -c artefactos/cron-offline/SHA256SUMS` pase. Si `apt-get
+download` no puede resolver el mirror, repite la preparación cuando el anfitrión
+recupere conectividad DNS; no conectes la VM del laboratorio a Internet.
 
 ### 5. Preparar MediaMTX y la configuración privada de cámara
 

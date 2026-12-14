@@ -17,7 +17,7 @@ for account in accounts:
     if account["rol"] not in expected_roles:
         raise SystemExit("La lista de cuentas contiene un rol inválido.")
     if account["rol"] == "administrador" and account["password"] != "admin":
-        raise SystemExit("La contraseña de admin.demo01 debe ser la credencial ficticia acordada.")
+        raise SystemExit("La contraseña de admin debe ser la credencial ficticia acordada.")
     if account["rol"] != "administrador" and len(account["password"]) < 20:
         raise SystemExit("La lista de cuentas contiene un rol o contraseña inválidos.")
     counts[account["rol"]] += 1
@@ -85,6 +85,33 @@ with get_db() as connection:
                     (user_id, account["nombres"], account["apellidos"]),
                 )
             return True
+
+        administrator = next(
+            account for account in accounts if account["rol"] == "administrador"
+        )
+        if administrator["usuario"] == "admin":
+            cursor.execute(
+                "SELECT u.id, u.hash_contrasena, r.codigo "
+                "FROM usuarios u JOIN roles r ON r.id = u.rol_id "
+                "WHERE u.nombre_usuario = %s FOR UPDATE",
+                ("admin.demo01",),
+            )
+            legacy_admin = cursor.fetchone()
+            if legacy_admin and legacy_admin["codigo"] == "administrador":
+                cursor.execute(
+                    "SELECT id FROM usuarios WHERE nombre_usuario = %s FOR UPDATE",
+                    ("admin",),
+                )
+                if (
+                    cursor.fetchone() is None
+                    and verify_password(
+                        legacy_admin["hash_contrasena"], administrator["password"]
+                    )
+                ):
+                    cursor.execute(
+                        "UPDATE usuarios SET nombre_usuario = %s WHERE id = %s",
+                        ("admin", legacy_admin["id"]),
+                    )
 
         administrator = next(
             account for account in accounts if account["rol"] == "administrador"

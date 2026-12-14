@@ -6,7 +6,7 @@ BANCO_PILOTO_ISO ?= $(CURDIR)/artefactos/cajas/piloto-cidata-agente.iso
 VAGRANT ?= vagrant
 ANSIBLE_PLAYBOOK ?= ansible-playbook
 ANSIBLE_OPTS ?=
-WINDOWS_ANSIBLE_OPTS ?=
+WINDOWS_ANSIBLE_OPTS ?= -e @artefactos/windows/bsr-windows01/winrm.vars.yml
 ANSIBLE_LINUX01_OPTS ?= -u debian --private-key artefactos/cajas/piloto_ed25519
 ANSIBLE_SECURITY01_OPTS ?= -u debian --private-key artefactos/cajas-seguridad/piloto_ed25519
 ANSIBLE_UTILIDADES01_OPTS ?= -u debian --private-key artefactos/cajas-utilidades01/piloto_ed25519
@@ -40,7 +40,7 @@ endif
 VAGRANT_WINDOWS_ENV = BANCO_VAGRANT_PERFIL=windows VAGRANT_DEFAULT_PROVIDER=libvirt
 VAGRANT_BASE_ENV = BANCO_VAGRANT_PERFIL=base VAGRANT_DEFAULT_PROVIDER=libvirt
 
-.PHONY: validar redes-xml redes preparar-redes preflight preflight-utilidades01 preflight-camera preflight-piloto up up-range up-sin-camara up-linux01 up-windows01 up-security01 up-utilidades01 up-utilidades02 up-camera01 down down-range down-linux01 down-windows01 down-security01 down-utilidades01 down-utilidades02 down-camera01 stop nfs-lote lote-banksec lote-portal-banksec lote-utilidades01 lote-bl12 red-evaluacion-xml validar-evaluacion $(VM_ALIAS)
+.PHONY: validar redes-xml redes preparar-redes preflight preflight-cron preflight-utilidades01 preflight-camera preflight-piloto up up-range up-sin-camara up-linux01 up-windows01 up-security01 up-utilidades01 up-utilidades02 up-camera01 down down-range down-linux01 down-windows01 down-security01 down-utilidades01 down-utilidades02 down-camera01 stop nfs-lote lote-banksec lote-portal-banksec lote-utilidades01 lote-bl12 red-evaluacion-xml validar-evaluacion $(VM_ALIAS)
 validar:
 	python3 aprovisionamiento/validar_redes.py
 	ansible-playbook -i $(INVENTARIO) configuracion/site.yml --syntax-check
@@ -123,12 +123,14 @@ lote-bl12:
 	test -s artefactos/bl12-base/python-3.13-slim.tar || (echo 'Falta el TAR LFS de python:3.13-slim. Sigue las instrucciones del README y ejecuta git lfs pull.' >&2; exit 1)
 	(cd artefactos/bl12-base && sha256sum --strict -c SHA256SUMS)
 	docker load --input artefactos/bl12-base/python-3.13-slim.tar
-	test "$$(docker image inspect --format '{{.Id}}' python:3.13-slim)" = "$$(cat artefactos/bl12-base/IMAGE-ID)"
+	@actual="$$(docker image inspect --format '{{.Id}}' python:3.13-slim)"; \
+	grep -Fxq "$$actual" artefactos/bl12-base/IMAGE-ID || { \
+	  echo "ID Docker no coincide con los IDs del TAR: $$actual" >&2; exit 1; }
 	install -d artefactos/bl12
 	docker build --platform linux/amd64 --network=none --pull=false \
 	  -f contenedores/bl12/Dockerfile -t banco-litoral/bl12:1 contenedores/bl12
 	docker save --platform linux/amd64 --output artefactos/bl12/imagen.tar banco-litoral/bl12:1
-	docker image inspect --format '{{.Id}}' banco-litoral/bl12:1 > artefactos/bl12/imagen.id
+	python3 aprovisionamiento/identificar_ids_imagen.py artefactos/bl12/imagen.tar banco-litoral/bl12:1 > artefactos/bl12/imagen.id
 	cd artefactos/bl12 && sha256sum imagen.tar imagen.id > SHA256SUMS
 
 redes-xml:
@@ -142,10 +144,14 @@ redes:
 preparar-redes:
 	python3 aprovisionamiento/preparar_redes.py
 
-preflight:
+preflight: preflight-cron
 	test -s artefactos/nfs-offline/nfs-debs.tar || (echo 'Falta el lote offline NFS; prepara Debian 13 amd64 conectado con make nfs-lote y versiona el resultado con Git LFS.' >&2; exit 1)
 	(cd artefactos/nfs-offline && sha256sum --strict -c SHA256SUMS)
 	test -s artefactos/utilidades01-base/imagenes.tar
+
+preflight-cron:
+	test -s artefactos/cron-offline/cron-debs.tar || (echo 'Falta el lote offline de cron para BL-11B; consulta la sección de paquetes cron en README.md.' >&2; exit 1)
+	(cd artefactos/cron-offline && sha256sum --strict -c SHA256SUMS)
 
 up:
 	@if [ -n "$(VM_SOLICITADA)" ]; then \
@@ -169,13 +175,14 @@ up-sin-camara: preflight preflight-utilidades01 preflight-piloto preparar-redes
 	$(MAKE) up-utilidades01
 	$(MAKE) up-utilidades02
 
-up-linux01: preflight-piloto preparar-redes
+up-linux01: preflight-piloto preflight-cron preparar-redes
 	test -r "$(BANCO_PILOTO_ISO)"
 	$(VAGRANT_BASE_ENV) BANCO_PILOTO_ISO="$(BANCO_PILOTO_ISO)" $(VAGRANT) up bsr-linux01 --provider=libvirt
 	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-linux01.yml --limit 'bsr-linux01,localhost' $(ANSIBLE_LINUX01_OPTS) -e banksec_portal=true $(ANSIBLE_OPTS)
 
 up-windows01: preparar-redes
-	$(VAGRANT_WINDOWS_ENV) $(VAGRANT) up bsr-windows01 --provider=libvirt
+	$(VAGRANT_WINDOWS_ENV) $(VAGRANT) up bsr-windows01 --provider=libvirt --no-provision
+	python3 aprovisionamiento/preparar_winrm_ensayo.py $(INVENTARIO) artefactos/windows/bsr-windows01/ca.crt
 	$(ANSIBLE_PLAYBOOK) -i $(INVENTARIO) configuracion/bsr-windows01.yml --limit 'bsr-windows01,localhost' $(WINDOWS_ANSIBLE_OPTS) $(ANSIBLE_OPTS)
 
 up-security01: preflight preparar-redes

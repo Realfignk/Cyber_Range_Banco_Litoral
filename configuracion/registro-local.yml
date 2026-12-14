@@ -10,6 +10,8 @@
         sha256: 6e3239f0b9b5374e0543d411fd01ab47583da485b2f3941dadf8999c315c3577
       - ruta: "{{ registro_directorio }}/registro-senuelo.log"
         sha256: 6fa4491d36c90c5a93078a8dd25ffe536f02df0981730cc7232fcccc68dda708
+      - ruta: "{{ registro_directorio }}/ssh.install"
+        sha256: fe108654e83f0e8346b42206ac0e72d8bdffbcb879836409c6e8e35789d3d753
   pre_tasks:
     - ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
     - ansible.builtin.import_tasks: tareas/validar_artefactos.yml
@@ -39,14 +41,14 @@
         mode: "0644"
       loop: "{{ artefactos_requeridos }}"
 
-    - name: Instalar el binario de la simulación y su manifiesto
+    - name: Instalar el simulador ejecutable, el artefacto inerte y su manifiesto
       ansible.builtin.copy:
         src: "{{ registro_directorio }}/{{ item }}"
         dest: "/opt/banco-litoral/registro-local/{{ item }}"
         owner: root
         group: root
         mode: "{{ '0755' if item == 'simulador' else '0644' }}"
-      loop: [simulador, SHA256SUMS]
+      loop: [simulador, ssh.install, SHA256SUMS]
 
     - name: Comprobar los SHA-256 de la revisión instalada
       ansible.builtin.command:

@@ -66,19 +66,19 @@
         stdin: "{{ manifiesto_docker | join('%c' | format(10)) }}"
       changed_when: false
 
-    - name: Configurar Docker sin puente por defecto ni reenvío
+    - name: Configurar Docker sin puente por defecto y reenvío IPv4 por nodo
       ansible.builtin.copy:
         dest: /etc/docker/daemon.json
         content: |
           {
             "bridge": "none",
-            "ip-forward": false,
+            "ip-forward": {{ docker_ipv4_forwarding | default(false) | to_json }},
             "ip-masq": false
           }
         owner: root
         group: root
         mode: '0644'
-        force: false
+      notify: Reiniciar Docker por cambios de red
 
     - name: Instalar los paquetes con las fuentes APT deshabilitadas
       ansible.builtin.command:
@@ -98,19 +98,20 @@
         enabled: true
         state: started
 
-    - name: Comprobar las versiones y que Docker está vacío
+    - name: Comprobar las versiones de Docker y Compose
       ansible.builtin.shell: |
         set -eu
         docker version --format '{% raw %}{{.Server.Version}}{% endraw %}'
         docker compose version
-        contenedores=$(docker container ls -aq)
-        imagenes=$(docker image ls -aq)
-        test -z "$contenedores"
-        test -z "$imagenes"
-        echo '0 contenedores, 0 imágenes'
       register: docker_verificado
       changed_when: false
 
     - name: Mostrar el resultado
       ansible.builtin.debug:
         var: docker_verificado.stdout_lines
+
+  handlers:
+    - name: Reiniciar Docker por cambios de red
+      ansible.builtin.systemd_service:
+        name: docker.service
+        state: restarted

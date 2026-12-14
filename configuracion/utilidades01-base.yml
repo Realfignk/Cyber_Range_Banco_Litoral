@@ -9,7 +9,6 @@
     utilidades_tls: "{{ playbook_dir }}/../artefactos/utilidades01-tls"
     utilidades_destino: /opt/banco-litoral/utilidades-base
     utilidades_imagenes: "{{ lookup('ansible.builtin.file', utilidades_lote + '/imagenes.json') | from_json }}"
-    utilidades_comunicado: "{{ lookup('ansible.builtin.file', utilidades_fuentes + '/archivos/comunicado.txt', rstrip=False) }}"
   tasks:
     - name: Confirmar la Debian de la red privada de Utilidades
       ansible.builtin.import_tasks: tareas/confirmar_clon_debian.yml
@@ -48,29 +47,17 @@
         - "{{ utilidades_lote }}/imagenes.json"
         - "{{ utilidades_lote }}/SHA256SUMS"
 
-    - name: Crear las escuchas HTTPS en la IPv4 del inventario
-      ansible.builtin.template:
-        src: utilidades01-escucha.conf.j2
-        dest: "{{ utilidades_destino }}/{{ item.servicio }}-escucha.conf"
-        owner: root
-        mode: '0644'
-      loop:
-        - {servicio: transferencia, puerto: 9443}
-        - {servicio: pasarela, puerto: 8443}
-      notify: Reiniciar los servicios TLS de Utilidades
-
     - name: Copiar el certificado y la clave de servidor
       ansible.builtin.copy:
         src: "{{ utilidades_tls }}/{{ item.nombre }}"
         dest: "{{ utilidades_destino }}/tls/{{ item.nombre }}"
         owner: root
-        group: '101'
         mode: "{{ item.modo }}"
       loop:
-        - {nombre: server.crt, modo: '0444'}
-        - {nombre: server.key, modo: '0440'}
+        - {nombre: server.crt, modo: '0644'}
+        - {nombre: server.key, modo: '0600'}
       no_log: true
-      notify: Reiniciar los servicios TLS de Utilidades
+      notify: Reiniciar el servicio TLS de Utilidades
 
     - name: Cotejar las sumas del lote en la VM
       ansible.builtin.command:
@@ -122,12 +109,12 @@
         pull: never
         state: present
 
-    - name: Aplicar los cambios de certificados y escuchas
+    - name: Aplicar los cambios de certificados
       ansible.builtin.meta: flush_handlers
 
     - name: Comprobar el portal desde loopback en la VM
       ansible.builtin.uri:
-        url: http://127.0.0.1:8080/
+        url: http://127.0.0.1:8080/api/version
         return_content: true
         use_proxy: false
       register: utilidades_portal
@@ -135,52 +122,52 @@
       retries: 5
       delay: 2
 
-    - name: Comprobar pasarela y transferencia desde el anfitrión con la CA del clon
-      ansible.builtin.uri:
-        url: "https://{{ ansible_host }}:{{ item.puerto }}{{ item.ruta }}"
-        ca_path: "{{ utilidades_tls }}/ca.crt"
-        return_content: true
-        follow_redirects: none
-        use_proxy: false
+    - name: Comprobar los puertos de FTP, API y TLS desde el anfitrión
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ item }}"
+        state: started
+        timeout: 10
+        connect_timeout: 2
       loop:
-        - {puerto: 8443, ruta: '/', contenido: "{{ utilidades_portal.content }}"}
-        - {puerto: 9443, ruta: '/archivos/comunicado.txt', contenido: "{{ utilidades_comunicado }}"}
-      loop_control:
-        label: "{{ item.puerto }}{{ item.ruta }}"
-      register: utilidades_https
-      until: utilidades_https.status == 200 and item.contenido == utilidades_https.content
+        - 21
+        - 8080
+        - 4433
+      delegate_to: localhost
+      become: false
+
+    - name: Comprobar la API desde el anfitrión
+      ansible.builtin.uri:
+        url: "http://{{ ansible_host }}:8080/api/version"
+        return_content: true
+        use_proxy: false
+      register: utilidades_api_remota
+      until: utilidades_api_remota.status == 200 and
+             utilidades_api_remota.content == utilidades_portal.content
       retries: 5
       delay: 2
       delegate_to: localhost
       become: false
 
-    - name: Confirmar que el portal no escucha en la IP privada
-      ansible.builtin.wait_for:
-        host: "{{ ansible_host }}"
-        port: 8080
-        state: stopped
-        timeout: 4
-        connect_timeout: 1
-      delegate_to: localhost
-      become: false
-
-    - name: Confirmar que la transferencia HTTPS rechaza escrituras
+    - name: Comprobar el servicio TLS con la CA del clon
       ansible.builtin.uri:
-        url: "https://{{ ansible_host }}:9443/archivos/comunicado.txt"
-        method: PUT
+        url: "https://{{ ansible_host }}:4433/"
         ca_path: "{{ utilidades_tls }}/ca.crt"
-        follow_redirects: none
+        return_content: true
         use_proxy: false
-        status_code: [403, 405]
+        status_code: 200
+      register: utilidades_tls_respuesta
+      until: utilidades_tls_respuesta.status == 200
+      retries: 5
+      delay: 2
       delegate_to: localhost
       become: false
 
   handlers:
-    - name: Reiniciar los servicios TLS de Utilidades
+    - name: Reiniciar el servicio TLS de Utilidades
       community.docker.docker_compose_v2:
         project_src: "{{ utilidades_destino }}"
         project_name: utilidades01-base
         services:
           - pasarela
-          - transferencia
         state: restarted

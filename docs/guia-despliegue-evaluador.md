@@ -372,8 +372,9 @@ verificada `python:3.13-slim`, construir `banco-litoral/bl12:1` sin red en el
 anfitrión y guardar el TAR que Ansible transfiere a BSR-UTILIDADES02. El
 agregador de esa VM aplica `configuracion/bl12.yml`, que instala Compose y la
 unidad `banco-litoral-bl12.service`. El contenedor publica TCP 8088 solamente
-en `192.168.153.11`, usa una red Docker interna y tiene límites de 128 MiB,
-0.5 CPU y 16 procesos.
+en `192.168.153.11`, usa una bridge Docker sin masquerade y tiene límites de
+128 MiB, 0.5 CPU y 16 procesos. El reenvío IPv4 del motor Docker se habilita
+solo en Utilidades02 para publicar ese puerto; la VM sigue sin ruta por defecto.
 
 El servicio ofrece `/salud` y `/work`. El segundo reserva memoria por solicitud
 y crea un hilo por conexión sin límite de concurrencia en la aplicación. Los

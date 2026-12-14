@@ -104,13 +104,11 @@
           $client = Get-Command ssh.exe -ErrorAction SilentlyContinue
           if (-not $client) { throw 'OpenSSH Client no quedó disponible.' }
 
-    - name: Crear la cuenta local mant para usar el cliente SSH
+    - name: Asegurar la cuenta mant para usar el cliente SSH
       ansible.windows.win_user:
         name: mant
         password: "{{ vault_bl06a_password_mant }}"
         state: present
-        groups:
-          - Users
 
     - name: Crear el directorio local de la llave compartida
       ansible.windows.win_file:
@@ -126,9 +124,9 @@
       ansible.windows.win_powershell:
         script: |
           $keyPath = '{{ bl06a_clave_windows }}'
-          $computer = $env:COMPUTERNAME
+          $account = '{{ banco_dominio_netbios }}\mant'
           icacls $keyPath /inheritance:r | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'No se pudo quitar la herencia NTFS.' }
-          icacls $keyPath /grant:r "$computer\mant:(R)" 'SYSTEM:(F)' 'BUILTIN\Administrators:(F)' | Out-Null
+          icacls $keyPath /grant:r ($account + ':(R)') 'SYSTEM:(F)' 'BUILTIN\Administrators:(F)' | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'No se pudieron establecer los permisos NTFS.' }
       no_log: true

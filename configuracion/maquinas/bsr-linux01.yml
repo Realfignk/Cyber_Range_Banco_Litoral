@@ -3,6 +3,9 @@
   hosts: bsr-linux01
   become: true
   gather_facts: true
+  vars:
+    bl11b_lote: "{{ playbook_dir }}/../../artefactos/cron-offline"
+    bl11b_destino: /opt/banco-litoral/cron-offline
   tasks:
     - name: Confirmar identidad de la Debian objetivo
       ansible.builtin.assert:
@@ -11,12 +14,103 @@
           - ansible_facts.distribution == 'Debian'
           - ansible_host in ansible_facts.all_ipv4_addresses
 
+    - name: Comprobar el hash del lote offline cron en el controlador
+      ansible.builtin.command:
+        argv: [sha256sum, --strict, --check, SHA256SUMS]
+      args:
+        chdir: "{{ bl11b_lote }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
     # Añade aquí tareas específicas de esta máquina.
     # Ejemplo:
     # - name: Instalar un paquete disponible en los repositorios configurados
     #   ansible.builtin.apt:
     #     name: paquete
     #     state: present
+
+    - name: Crear directorio para paquetes cron offline
+      ansible.builtin.file:
+        path: "{{ bl11b_destino }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Copiar el archivo y manifiesto del lote cron
+      ansible.builtin.copy:
+        src: "{{ bl11b_lote }}/{{ item }}"
+        dest: "{{ bl11b_destino }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - cron-debs.tar
+        - SHA256SUMS
+
+    - name: Verificar el lote cron transferido
+      ansible.builtin.command:
+        argv: [sha256sum, --strict, --check, SHA256SUMS]
+      args:
+        chdir: "{{ bl11b_destino }}"
+      changed_when: false
+
+    - name: Extraer los paquetes cron offline
+      ansible.builtin.unarchive:
+        src: "{{ bl11b_destino }}/cron-debs.tar"
+        dest: "{{ bl11b_destino }}"
+        remote_src: true
+
+    - name: Verificar los paquetes cron extraídos
+      ansible.builtin.command:
+        argv: [sha256sum, --strict, --check, DEBS-SHA256SUMS]
+      args:
+        chdir: "{{ bl11b_destino }}"
+      changed_when: false
+
+    - name: Encontrar los paquetes cron locales
+      ansible.builtin.find:
+        paths: "{{ bl11b_destino }}/debs"
+        patterns: '*.deb'
+        file_type: file
+      register: bl11b_paquetes
+
+    - name: Confirmar que están los paquetes cron requeridos
+      ansible.builtin.assert:
+        that:
+          - bl11b_paquetes.files | map(attribute='path') | select('search', '/cron_[^/]+[.]deb$') | list | length == 1
+          - bl11b_paquetes.files | map(attribute='path') | select('search', '/cron-daemon-common_[^/]+[.]deb$') | list | length == 1
+
+    - name: Instalar las dependencias locales de cron
+      ansible.builtin.command:
+        argv: >-
+          {{ ['dpkg', '-i']
+             + (bl11b_paquetes.files | map(attribute='path')
+                | select('search', '/(sensible-utils|cron-daemon-common)_[^/]+[.]deb$') | list) }}
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+      register: bl11b_instalacion_dependencias_cron
+      changed_when: >-
+        'Setting up cron-daemon-common ' in bl11b_instalacion_dependencias_cron.stdout or
+        'Setting up sensible-utils ' in bl11b_instalacion_dependencias_cron.stdout
+
+    - name: Instalar cron después de configurar su predependencia
+      ansible.builtin.command:
+        argv: >-
+          {{ ['dpkg', '-i']
+             + (bl11b_paquetes.files | map(attribute='path')
+                | select('search', '/cron_[^/]+[.]deb$') | list) }}
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+      register: bl11b_instalacion_cron
+      changed_when: "'Setting up cron ' in bl11b_instalacion_cron.stdout"
+
+    - name: Habilitar el servicio cron
+      ansible.builtin.service:
+        name: cron
+        state: started
+        enabled: true
 
     - name: 1. Crear usuario banksec_ops
       ansible.builtin.user:
@@ -51,8 +145,14 @@
         group: root
         mode: '0777'
 
-    - name: 3. Registrar tarea en /etc/crontab sin duplicarla
+    - name: Retirar la programación diaria previa de BL-11B
       ansible.builtin.lineinfile:
         path: /etc/crontab
-        line: '0 2 * * * root /opt/banksec/scripts/respaldo-movimientos.sh >> /var/log/banksec-respaldo.log 2>&1'
+        regexp: '^0 2 \* \* \* root /opt/banksec/scripts/respaldo-movimientos\.sh'
+        state: absent
+
+    - name: Registrar tarea cada cinco minutos en /etc/crontab
+      ansible.builtin.lineinfile:
+        path: /etc/crontab
+        line: '*/5 * * * * root /opt/banksec/scripts/respaldo-movimientos.sh >> /var/log/banksec-respaldo.log 2>&1'
         state: present
