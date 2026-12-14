@@ -25,11 +25,11 @@
         create_home: true
         state: present
 
-    - name: Crear regla sudoers de banksec_ops para find, validada con visudo
+    - name: Crear regla sudoers de banksec_ops para journalctl, validada con visudo
       ansible.builtin.copy:
         dest: /etc/sudoers.d/bl05a-banksec-ops
         content: |
-          banksec_ops ALL=(root) NOPASSWD: /usr/bin/find
+          banksec_ops ALL=(root) NOPASSWD: /usr/bin/journalctl
         owner: root
         group: root
         mode: '0440'
